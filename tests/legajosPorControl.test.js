@@ -8,7 +8,7 @@ globalThis.Dexie = Dexie;
 globalThis.document = { addEventListener: () => {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { matrizDeLegajos, motivoDe, renderLegajosPorControl } = await import('./js/ui/legajosPorControl.js');
+const { matrizDeLegajos, legajosHtml } = await import('./js/ui/legajosPorControl.js');
 const { estadoDe, loQueSeBusca, quedoSinArchivo } = await import('./js/ui/controlsResults.js');
 
 let ok = 0, fail = 0;
@@ -45,7 +45,8 @@ const ctrl = (id, claves, extra = {}) => ({
   assert('sin importe es null, no cero', m.filas[0].marcas.get('b') === null && m.filas[0].marcas.get('a') === 100);
   assert('el nombre sale del control que lo trae', m.filas[0].label === 'SILVA');
 }
-assert('con un solo control que marca no hay cruce', matrizDeLegajos([ctrl('a', [['7', 1]]), ctrl('b', [])], 'legajo') === null);
+assert('con un solo control que marca también hay lista', matrizDeLegajos([ctrl('a', [['7', 1]]), ctrl('b', [])], 'legajo').filas.length === 1);
+assert('si ninguno marcó, no hay lista', matrizDeLegajos([ctrl('a', []), ctrl('b', [])], 'legajo') === null);
 {
   const sin = ctrl('b', [['8', 1]]); sin.summary.resumen = null;
   const m = matrizDeLegajos([ctrl('a', [['7', 1]]), sin, ctrl('c', [['7', 1]])], 'legajo');
@@ -53,31 +54,30 @@ assert('con un solo control que marca no hay cruce', matrizDeLegajos([ctrl('a', 
 }
 {
   const cc = ctrl('b', [['7', 1]]); cc.summary.unit = 'cc';
-  assert('no se mezcla un legajo con un centro de costo', matrizDeLegajos([ctrl('a', [['7', 1]]), cc], 'legajo') === null);
+  assert('no se mezcla un legajo con un centro de costo', matrizDeLegajos([ctrl('a', [['7', 1]]), cc], 'legajo').controles.length === 1);
   const nc = ctrl('b', [['7', 1]], { tier: 'unchecked' });
-  assert('un control sin controlar no entra al cruce', matrizDeLegajos([ctrl('a', [['7', 1]]), nc], 'legajo') === null);
+  assert('un control sin controlar no entra a la lista', matrizDeLegajos([ctrl('a', [['7', 1]]), nc], 'legajo').controles.length === 1);
 }
 
-// ── Un centro de costo con tilde, y un legajo con su empresa ─────────────────
+// ── La lista ─────────────────────────────────────────────────────────────────
 {
-  const motivos = { motivos: [{ titulo: 'El mismo porcentaje', unidades: 2, casos: [
-    { key: '1|Administración', id: '1', nombre: 'Administración' }, { key: '0012|', id: '0012', nombre: '' }] }] };
-  const c = { summary: { unit: 'cc' }, motivos };
-  assert('el motivo de un centro se encuentra aunque la matriz lo tenga sin tilde', motivoDe(c, 'administracion')?.titulo === 'El mismo porcentaje');
-  assert('… o por su código, si no tiene nombre', motivoDe(c, '12')?.otros === 1);
-  assert('un legajo no se empareja por el nombre', motivoDe({ ...c, summary: { unit: 'legajo' } }, 'administracion') === null);
-
-  const host = { querySelector: () => null };
-  renderLegajosPorControl(host, matrizDeLegajos([ctrl('a', [['Banfield SA|7', 1]]), ctrl('b', [['Banfield SA|7', 1]])], 'legajo'),
-    { unidad: { one: 'legajo', many: 'legajos' }, periodo: '', onDetalle: () => {} });
-  assert('la clave con empresa se lee «7 · Banfield SA»', host.innerHTML.includes('>7 · Banfield SA<') && !host.innerHTML.includes('>Banfield SA|7<'));
-
-  const mixta = matrizDeLegajos([ctrl('a', [['Banfield SA|7', 1]]), ctrl('b', [['7', 1]])], 'legajo');
-  renderLegajosPorControl(host, mixta, { unidad: { one: 'legajo', many: 'legajos' }, periodo: '', onDetalle: () => {} });
-  assert('si un control dice la empresa y otro no, no se juntan y se avisa', mixta.repetidos === 0 && host.innerHTML.includes('puede estar en dos renglones'));
-  renderLegajosPorControl(host, matrizDeLegajos([ctrl('a', [['7', 1]]), ctrl('b', [['7', 1]])], 'legajo'),
-    { unidad: { one: 'legajo', many: 'legajos' }, periodo: '', onDetalle: () => {} });
-  assert('… y si ninguno la dice, no hay aviso', !host.innerHTML.includes('dos renglones'));
+  const html = (xs, ver = {}, extra = {}) => legajosHtml(matrizDeLegajos(xs, 'legajo'), { unidad: { one: 'legajo', many: 'legajos' }, generales: 0,
+    ver: { varios: false, busca: '', tandas: 0, ...ver }, comoEsta: () => ({ persona: '', resuelto: false }), ...extra });
+  const renglones = (h) => h.split('<li>').length - 1;
+  const conEmpresa = html([ctrl('a', [['Banfield SA|7', 1]]), ctrl('b', [['Banfield SA|7', 1]])]);
+  assert('la clave con empresa se lee «7 · Banfield SA»', conEmpresa.includes('>7 · Banfield SA<') && !conEmpresa.includes('>Banfield SA|7<'));
+  const mixta = [ctrl('a', [['Banfield SA|7', 1]]), ctrl('b', [['7', 1]])];
+  assert('si un control dice la empresa y otro no, no se juntan y se avisa', matrizDeLegajos(mixta, 'legajo').repetidos === 0 && html(mixta).includes('puede estar en dos renglones'));
+  const dos = [ctrl('a', [['7', 1, 'SILVA SANTIAGO'], ['9', 1, 'ALBELLA GUSTAVO']]), ctrl('b', [['7', 1]])];
+  assert('… y si ninguno la dice, no hay aviso', !html(dos).includes('dos renglones'));
+  assert('«En más de un control» deja sólo a los que salen en varios', renglones(html(dos)) === 2 && renglones(html(dos, { varios: true })) === 1);
+  assert('se busca por legajo o por nombre', html(dos, { busca: 'albella' }).includes('>9<') && renglones(html(dos, { busca: 'albella' })) === 1 && renglones(html(dos, { busca: '7' })) === 1);
+  assert('lo ya respondido se distingue, también en voz alta', html(dos, {}, { comoEsta: () => ({ persona: '', resuelto: true }) }).includes('(resuelto)'));
+  assert('dice cuántos casos no son de un legajo y dónde están', html(dos, {}, { generales: 1 }).includes('Hay 1 caso que no es de un legajo: está en «Por control».'));
+  const sin = ctrl('c', [['8', 1]]); sin.summary.resumen = null;
+  assert('y qué control no informa a quién marcó', html([...dos, sin]).includes('No informan a quién marcaron: Control c.'));
+  const muchos = html([ctrl('a', Array.from({ length: 60 }, (_, i) => [String(i + 1), 1]))]);
+  assert('de a 50, y dice cuántos quedan', renglones(muchos) === 50 && muchos.includes('Ver más (quedan 10)'));
 }
 {
   const i = (extra) => loQueSeBusca({ tipo: 'suelto', unit: 'legajo', quien: null, casos: [], unidades: ['7'], ...extra });

@@ -58,7 +58,7 @@ export const NECESITA_EN_AXTON = {
 };
 export const TITULOS_GANANCIAS = { m4p_ganancias: 'Ganancias: lo liquidado contra lo tomado' };
 
-/** La cuenta de los que dieron bien: se ve al abrir el legajo en la solapa «Controles». */
+/** La cuenta de los que dieron bien: se ve al abrir el legajo en la lista del control. */
 export const COLUMNAS_MIRADAS = ['Renglón', 'Liquidado', 'Tomado por Ganancias', 'Diferencia'];
 
 /**

@@ -22,17 +22,19 @@
 
 ## Lo primero, en orden de riesgo
 
-**Solapa «Controles» (28/12, D-222).** Es lo que se abre al terminar una corrida. Probado con Geopagos 12/2026 y con datos inventados; falta con tu mes.
+**Los resultados, en una sola pantalla (28/12 y 30/12, D-222 y D-235).** Es lo que se abre al terminar una corrida. Probado con Geopagos 12/2026 y con datos inventados; falta con tu mes.
 
-- **La cuenta:** «Faltan resolver N casos» baja con cada respuesta y tiene que llegar a «Todos los casos están resueltos».
-- **El orden:** en cada grupo van pre nómina, nómina y post nómina, y la barrita de cada filtro coincide con los que ves en «Dieron bien» (29/12, D-228).
+- **La cuenta:** «Faltan resolver N casos» baja con cada respuesta. Si todo está bien, llega a «Todos los casos están resueltos»; si marcaste algo «Lo corrijo», a «Falta corregir N casos», en amarillo.
+- **La franja azul:** ¿alcanza con los cuadros para saber cuánto falta? Tocá uno: tiene que abrir ese control. ¿Hace falta el nombre a la vista?
+- **Lo que se sacó:** la escala contra el umbral, las tarjetas con el mini gráfico y las solapas «Resumen» y «Detalle». ¿Extrañás algo?
+- **El orden:** en cada grupo van pre nómina, nómina y post nómina, y los cuadros de la franja van en el mismo orden (29/12, D-228 y D-235).
 - **Variación de netos:** ¿alcanza el resumen para tocar «Está bien» sin abrir la cuenta? ¿Sobra o falta algún concepto? ¿Se extrañan los aportes? ¿Ayudan el celeste y el ocre a ver qué subió y qué bajó? Abrí dos o tres y compará contra el recibo: cada concepto tiene que dar igual, y los aportes van sumados en un renglón (29/12, D-230).
-- **Avisos (30/12, D-233):** volvé a ejecutar un mes con la planilla del cliente. ¿Se entiende cuál es cada aviso y qué hacer sin abrir otra cosa? ¿Se extraña algo de lo que se sacó del Resumen o del Detalle?
+- **Avisos (30/12, D-233):** volvé a ejecutar un mes con la planilla del cliente. ¿Se entiende cuál es cada aviso y qué hacer sin abrir otra cosa? ¿Se extraña algo?
 - **Sin movimientos en el mes (30/12, D-234):** volvé a ejecutar el mes. ¿Los controles de ese grupo son los que de verdad no tuvieron nada ese mes?
 - **Poco texto:** ¿alcanza con el «?» al lado del nombre del control para saber qué compara? Si la regla sirve, se lleva a los demás controles (29/12, D-231).
 - **Quién es cada legajo:** pedí un paquete nuevo de Meta4 y fijate que cada uno traiga nombre, convenio, categoría y cargo, y que sean los del mes (29/12, D-230).
 - **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.
-- **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
+- **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Respondidos» que sean ésos y ninguno más. «Deshacer» los devuelve.
 - **Lo que dio bien:** en cada control abrí un par de legajos de «Dieron bien» y compará la cuenta con el recibo (D-223). En Ganancias está paso por paso.
 
 **Paquetes, con lo cargado a la derecha (29/12, D-229).** Probado con Piano 11/2026 y datos inventados.
@@ -942,12 +944,12 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 - [ ] Corré sin el archivo del banco: Acreditación bancaria tiene que salir «sin controlar» en los resultados, con el motivo.
 - [ ] Al pie de «Por qué hay diferencias», abrí «Dónde caen y qué forma tienen» en un control con muchos casos: ¿el mapa y el
       gráfico te hicieron ver algo que la lista no? Tocá un punto: tiene que buscar ese legajo.
-- [ ] Copiá el «Resumen para pegar» del final del tablero y pegalo en Teams. ¿Lo mandarías así?
+- [ ] En «Exportar», copiá el resumen para Teams y pegalo. ¿Lo mandarías así?
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
       Movelo en el resultado hasta que marque los que vos mirarías y guardalo: la próxima corrida tiene que usar ese.
 - [ ] Volvé a correr Variación de netos y abrí un legajo marcado: ¿con la liquidación de los dos meses se entiende qué pasó sin ir a
       buscar el recibo? Compará uno contra su recibo: cada concepto tiene que dar igual (D-220).
-- [ ] Volvé a correr un mes de Axton o de Meta4 y abrí el Detalle de cualquier control: ¿se entiende qué pasó y qué hacer sin abrir la cuenta?
+- [ ] Volvé a correr un mes de Axton o de Meta4 y entrá a la «Planilla completa» de cualquier control: ¿se entiende qué pasó y qué hacer sin abrir la cuenta?
       Probá las tres vistas y respondé una categoría entera; en «Revisar» tiene que figurar respondida (D-221).
 - [ ] En el modo admin, elegí la vista de arranque de un cliente y publicá la configuración: a otro analista le tiene que abrir así, y el que ya
       eligió la suya la conserva (D-221).

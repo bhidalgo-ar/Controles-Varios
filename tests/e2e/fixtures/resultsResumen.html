@@ -1,10 +1,8 @@
 <!doctype html>
-<!-- Fixture de la pantalla de Resultados — solapa Resumen: el TABLERO del run
-     (docs/handoff-resumen-netos.md, pantallas 3a y 3b).
-     NO es una pantalla de la app: monta el tablero real, la barra superior y las
-     solapas con datos inventados (jugadores de Banfield), sin IndexedDB ni los
-     CDN de index.html, para poder verlo en un navegador real.
-     ?caso=verde (default) | rojo | 3a | 3b -->
+<!-- Fixture de la pantalla de Resultados: la barra superior, los gráficos de un control y la planilla de otro.
+     NO es una pantalla de la app: monta los render reales con datos inventados (jugadores de Banfield), sin IndexedDB ni los
+     CDN de index.html, para poder verlos en un navegador real.
+     ?caso=verde (default) | rojo | graficos -->
 <html lang="es" data-theme="sobrio"><head><meta charset="utf-8">
 <title>Resultados — Resumen</title>
 <script src="/node_modules/dexie/dist/dexie.js"></script>
@@ -27,37 +25,17 @@
 </header>
 
 <main class="app-main" id="js-app-root">
-  <div id="js-results-tabs"></div>
   <div class="page-content">
-    <div id="js-tab-resumen" class="results-column">
-      <div id="js-column-warnings"></div>
-      <div id="js-hero"></div>
-    </div>
-    <div id="js-tab-detalle" hidden>
-      <div id="js-control-sections">
-        <div class="control-card control-card--tier-error" data-control-id="brutos">
-          <div class="control-card__summary"><div class="control-card__row">
-            <span class="status-dot status-dot--error"></span>
-            <h3 class="control-card__name">Brutos — Controlar</h3>
-          </div></div>
-          <!-- La ficha desplegable con la tabla real adentro: es la estructura
-               que tiene que dejar que las solapas y la barra de herramientas del
-               Detalle se peguen arriba al scrollear la pantalla. -->
-          <div class="ctrl-detail-grid is-open">
-            <div class="ctrl-detail-grid__inner">
-              <div class="control-card__detail" id="js-ctrl-brutos"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <div id="js-graficos"></div>
+    <div class="planilla" data-control-id="brutos"><div class="planilla__tabla" id="js-ctrl-brutos"></div></div>
   </div>
 </main>
 
 <script type="module">
-import { buildHeroHtml, applyDetailPrefilter } from '../../../js/ui/controlsResults.js';
+import { applyDetailPrefilter } from '../../../js/ui/controlsResults.js';
+import { analisisHtml } from '../../../js/ui/analisisDelControl.js';
 import { resumenStats } from '../../../js/controls/resumenStats.js';
-import { mountResultsHeader, renderResultsTabs, runMetaLabel } from '../../../js/ui/resultsHeader.js';
+import { mountResultsHeader } from '../../../js/ui/resultsHeader.js';
 import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from '../../../js/ui/runExport.js';
 import { renderBrutosResults } from '../../../js/controls/brutos.js';
 
@@ -174,31 +152,7 @@ const netos = mk('control_netos', 'Control de Netos', 'legajo', 380, 116, 'error
   resumen: RESUMEN_NETOS,
 });
 
-/** Un control más de la grilla de 3b, con sus claves de unidad para los cortes cruzados. */
-function otro(id, label, total, nDiff, tier, monto) {
-  const rows = Array.from({ length: nDiff }, (_, i) => ({
-    legajo: String(1000 + i * 2),
-    nombre: NOMBRES[i % NOMBRES.length],
-    empresa: EMPRESAS[i % 3],
-    dif: (i % 3 === 2 ? -1 : 1) * (monto / Math.max(nDiff, 1)) * (1 + (i % 5) / 4),
-  }));
-  return mk(id, label, 'legajo', total, nDiff, tier, {
-    diffTotalAmount: monto,
-    resumen: resumenStats({
-      unit: 'legajo', tolerance: 100, rows,
-      allRows: Array.from({ length: total }, (_, i) => ({
-        legajo: String(1000 + i), empresa: EMPRESAS[i % 3], dif: 0,
-      })),
-      diff: (r) => r.dif,
-      key: (r) => r.legajo,
-      unitLabel: (r) => r.nombre,
-      group: { empresa: (r) => r.empresa },
-    }),
-  });
-}
-
 const SUMMARIES = {
-  // Los dos casos del fixture original, que fijan que ningún conteo se movió.
   rojo: [
     mk('brutos', 'Brutos — Controlar', 'legajo', 514, 23, 'error', {
       diffTotalAmount: 184230.5,
@@ -209,50 +163,25 @@ const SUMMARIES = {
     }),
   ],
   verde: [mk('brutos', 'Brutos — Controlar', 'legajo', 514, 0, 'ok', { headline: 'Reporte de Brutos vs Tabulado' })],
-  // 3a — el run de un control, con el tablero completo.
-  '3a': [netos],
-  // 3b — nueve controles: 3 en rojo, 2 en amarillo, 4 en verde.
-  '3b': [
-    netos,
-    otro('brutos', 'Brutos — Controlar', 380, 44, 'error', 1840230.5),
-    otro('agrupadores', 'Cruce por Agrupadores', 380, 31, 'error', 940120.15),
-    otro('gs_pers', 'GS Pers — Controlar', 380, 5, 'warn', 84230.5),
-    otro('nr', 'Control NR — Controlar', 380, 3, 'warn', 21440.2),
-    mk('rend_vs_tabu', 'Rendimiento vs Tabulado', 'cc', 24, 0, 'ok', { headline: 'Los 24 centros de costo cierran.' }),
-    mk('variaciones_sueldos', 'Variación Sueldos', 'legajo', 380, 0, 'ok', { headline: 'Sin variaciones fuera de rango.' }),
-    mk('cat_x_empleados', 'EE x CATEG', 'legajo', 380, 0, 'ok', { headline: 'Los campos coinciden.' }),
-    mk('novedades_liquidacion', 'Novedades vs Liquidación', 'legajo', 380, 0, 'ok', { headline: 'Todo lo pedido se liquidó.' }),
-  ],
+  graficos: [netos],
 };
 
 const summaries = SUMMARIES[caso] || SUMMARIES.verde;
 
-const nEmpleados = caso === '3a' || caso === '3b' ? 380 : 514;
-const tabFile = {
-  fileType: 'tab_control',
-  mapping: { empleadoColumn: 'LEGAJO' },
-  parsedRows: Array.from({ length: nEmpleados }, (_, i) => ({ LEGAJO: String(i + 1) })),
-};
-
-const { html, overallTier } = buildHeroHtml(summaries, [tabFile], 2, undefined, {
-  prevTierByControlId: {},
-  historyByControlId: caso === '3a' || caso === '3b' ? { control_netos: HISTORIA_NETOS } : {},
-  reduceMotion: true,
-  period: '2026-08',
-  isDefinitive: false,
-});
-document.getElementById('js-hero').innerHTML = html;
+// Los gráficos son del Control de Netos; tocarlos filtra la planilla de Brutos, que es la que está dibujada.
+if (caso === 'graficos') {
+  document.getElementById('js-graficos').innerHTML = analisisHtml(netos, { thresholdPct: 2, historia: HISTORIA_NETOS, period: '2026-08' });
+}
 
 const VERDICTS = {
   rojo:  '1 de 2 controles en rojo — 23 de 514 legajos con diferencia (4,5%).',
   verde: '1 de 1 control en verde — sin diferencias.',
-  '3a':  '1 de 1 control en rojo — 116 de 380 legajos con diferencia (30,5%).',
-  '3b':  '3 de 9 controles en rojo · 2 en amarillo · 4 en verde.',
+  graficos: '1 de 1 control en rojo — 116 de 380 legajos con diferencia (30,5%).',
 };
 const verdict = VERDICTS[caso] || VERDICTS.verde;
 
 mountResultsHeader({
-  tier: overallTier,
+  tier: summaries[0].tier,
   cliente: 'Cliente Demo',
   periodo: 'Agosto 2026',
   verdictLine: verdict,
@@ -280,28 +209,12 @@ mountResultsHeader({
   exportNote: EXPORT_PRIVACY_NOTE,
 });
 
-const tabsCtl = renderResultsTabs(document.getElementById('js-results-tabs'), {
-  tabs: [
-    { id: 'resumen', label: 'Resumen', panel: document.getElementById('js-tab-resumen') },
-    { id: 'detalle', label: 'Detalle', panel: document.getElementById('js-tab-detalle') },
-  ],
-  meta: runMetaLabel({ createdAtLabel: '13 ago 2026, 14:02', isQuickRun: false, isDefinitive: false }),
+document.getElementById('js-graficos').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-hero-detail]')?.dataset;
+  if (d) applyDetailPrefilter(document.querySelector('.planilla'), { tab: d.heroTab, prefilter: d.heroPrefilter, search: d.heroSearch });
 });
 
-document.getElementById('js-hero').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-hero-detail]');
-  if (!btn) return;
-  const card = document.querySelector(`[data-control-id="${CSS.escape(btn.dataset.heroDetail)}"]`);
-  if (!card) return;
-  tabsCtl.setActive('detalle');
-  applyDetailPrefilter(card, {
-    tab:       btn.dataset.heroTab || null,
-    prefilter: btn.dataset.heroPrefilter || null,
-    search:    btn.dataset.heroSearch || null,
-  });
-});
-
-// La tabla real del control adentro de su ficha: 60 legajos para que la
+// La tabla real del control adentro de su planilla: 60 legajos para que la
 // pantalla tenga scroll y se pueda ver si la barra de herramientas se pega.
 const filas = Array.from({ length: 60 }, (_, i) => {
   const sal = 1000000 + i * 1000;

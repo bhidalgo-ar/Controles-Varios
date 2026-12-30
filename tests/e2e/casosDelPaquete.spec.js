@@ -1,12 +1,13 @@
-// casosDelPaquete.spec.js — El Detalle de un control del paquete: tres vistas, responder por categoría y quién elige cómo se ve (D-221).
+// casosDelPaquete.spec.js — La planilla de un control del paquete: tres vistas, responder por categoría y quién elige cómo se ve (D-221).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
+import { abrirPlanilla, planilla } from './helpers/resultados.js';
 
-const ficha = (page) => page.locator('.control-card[data-control-id="m4p_dotacion"]');
+const ficha = (page) => planilla(page, 'm4p_dotacion');
 async function abrirFicha(page) {
-  await page.locator('[data-tab="detalle"]').click();
-  const boton = ficha(page).locator('[data-ctrl-toggle]');
-  if (await boton.getAttribute('aria-expanded') !== 'true') await boton.click();
+  // Al recargar queda donde estaba.
+  await expect(page.locator('.tablero__cierre, .tablero__cab')).toBeVisible();
+  if (await page.locator('.tablero__cierre').isVisible()) await abrirPlanilla(page, 'm4p_dotacion');
   await expect(ficha(page).locator('.casos__barra')).toBeVisible();
 }
 async function abrir(page) {
@@ -45,8 +46,8 @@ test('se responde la categoría de una vez, uno puede quedar distinto, y el modo
   await abrirFicha(page);
   await expect(f.getByLabel('Respuesta de 101')).toHaveValue('preguntar');
   await expect(f.getByLabel('Respuesta de 102')).toHaveValue('bien');
-  await page.locator('[data-tab="resumen"]').click();
-  await expect(page.locator('[data-hero-revisar]')).not.toHaveText('Empezar a revisar');
+  await page.locator('.tablero__nav [data-volver]').click();
+  await expect(page.locator('.tablero [data-revisar]')).not.toHaveText('Revisar de a uno');
 });
 
 test('arranca con la vista del cliente, cada uno la cambia para sí y puede volver', async ({ page }) => {

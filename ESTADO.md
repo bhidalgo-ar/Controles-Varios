@@ -17,17 +17,18 @@
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
 ## Resolver control por control (28/12) — en la app; falta que Guille lo use con una corrida real antes de presentarlo (semana del 4/1)
-- Qué es: la corrida se abre en «Controles», una línea por control; adentro se filtran, se eligen y se responden varios casos juntos (D-222).
+- Qué es: la corrida se abre en una sola pantalla: arriba si se puede liberar, abajo una línea por control o por legajo (D-222, D-235). Adentro de cada control se filtran, se eligen y se responden varios casos juntos.
 - Punto: probado con el paquete de Axton de Geopagos 12/2026 y con 500 empleados inventados, en computadora y en celular.
 - Próximo paso: que lo use Guille y después un analista. Las corridas anteriores hay que volver a ejecutarlas para ver la cuenta de los que dieron bien.
 - Rótulos (29/12): un total dice si le falta un archivo, y toda variación contra qué período es, en todos los controles que los tienen (D-226).
-- Orden (29/12): los controles van por momento de la nómina, y cada filtro dice cuántos dieron bien (D-228).
+- Orden (29/12): los controles van por momento de la nómina, y con ese orden van también los cuadros de la franja (D-228, D-235).
 - Variación de netos (29/12): cada caso dice cuánto más o menos cobró y qué conceptos cambiaron, y la cuenta va en Fijos o habituales, Variables y Retroactivos (D-230).
 - Poco texto en pantalla: regla provisoria de Guille, a validar (D-231). Desde el 30/12 está en todas las pantallas, y cada aviso dice cuál es y qué hacer (D-233). Falta que lo use con una corrida real.
 - Sin movimientos en el mes (30/12): el control que no tuvo nada para comparar va en su grupo y no suma un caso (D-234). Piano 11/2026 queda en 77 casos en 10 controles, sin el F.572.
 - Nombre, convenio, categoría, cargo y antigüedad al lado del legajo (D-230). Falta ver una bajada real de Meta4 con esos datos.
 - Pregunta para Guille: si las horas extras que alguien cobra todos los meses van en Variables. Cambiaría a quién se marca.
-- Detalle: D-222, D-223, D-226, D-228, D-230 a D-234.
+- Una sola pantalla (30/12): sin solapas, con la franja azul de un cuadro por control. Lo marcado «Lo corrijo» queda en amarillo hasta corregirlo (D-235). Falta que Guille la use.
+- Detalle: D-222, D-223, D-226, D-228, D-230 a D-235.
 
 ## La pantalla de los paquetes, más ágil (29/12) — en la app; falta que Guille la use
 - Qué es: lo cargado a la derecha, los parámetros a la vista, una barra mientras corre y el F.572 del mes anterior para ver qué cambió (D-229).

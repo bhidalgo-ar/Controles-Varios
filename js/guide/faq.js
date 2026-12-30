@@ -263,10 +263,11 @@ export const FAQ = [
     topic: 'results',
     question: '¿Por dónde empiezo cuando termina de correr?',
     answer: [
-      'Por la solapa «Controles», que es la que se abre. Hay una línea por control: arriba los que tienen casos para resolver y abajo los que dieron bien, que también se abren para ver qué se comparó. Van en el orden del mes: pre nómina, nómina y post nómina. La barrita de cada filtro dice cuántos dieron bien.',
+      'Arriba dice si la liquidación se puede liberar y cuántos casos faltan resolver. Abajo hay una línea por control: primero los que tienen casos y, plegados, los que dieron bien, que también se abren para ver qué se comparó. «Por legajo» muestra la misma lista por persona, con los controles en los que salió. Van en el orden del mes: pre nómina, nómina y post nómina.',
+      'La franja de arriba tiene un cuadro por control, en el orden de la lista. El número es lo que falta resolver ahí: tocalo y se abre ese control.',
       'Entrá a un control, tocá un legajo para ver su cuenta y respondé «Está bien» o «Lo corrijo». Para responder varios juntos, filtrá por concepto o del legajo tal al tal, tocá «Elegir los de la lista» y respondé una sola vez. «Deshacer» devuelve todo como estaba.',
-      'Lo que respondés se guarda solo y es lo mismo que en «Resumen» y en «Detalle»: podés mezclar. Al final, «Lo que vas a corregir» junta los casos de todos los controles y se copia para tenerlo a mano mientras corregís.',
-      'Los que dieron bien están en su pestaña: tocá un legajo para ver qué se le miró. Si la corrida es de antes, volvé a ejecutarla para que aparezcan. Los controles que no son del paquete muestran la lista, sin la cuenta de cada uno. La ejecución rápida no se guarda, así que no tiene esta solapa.',
+      'Lo que respondés se guarda solo. Al final de la lista, «Lo que vas a corregir» junta los casos de todos los controles y se copia para tenerlo a mano mientras corregís. Eso queda en amarillo, «Para corregir»: corregilo en el sistema y volvé a ejecutar.',
+      'Los que dieron bien están en su pestaña: tocá un legajo para ver qué se le miró. Si la corrida es de antes, volvé a ejecutarla para que aparezcan. Los controles que no son del paquete muestran la lista, sin la cuenta de cada uno. La ejecución rápida no se guarda, así que no tiene esta lista.',
     ],
     keywords: ['empezar', 'resolver', 'casos', 'varios juntos', 'seleccionar', 'elegir todos', 'horas extras', 'del legajo al legajo', 'dieron bien', 'está bien', 'lo corrijo', 'controles'],
   },
@@ -287,7 +288,7 @@ export const FAQ = [
     topic: 'results',
     question: '¿Cómo cambio la forma de ver las diferencias?',
     answer: [
-      'En los controles del paquete de Meta4 y de Axton, abrí el control en «Detalle» y elegí arriba: «Por categoría» junta los legajos con el mismo problema, «Cuadro resumen» muestra cuántos hay de cada uno y «Todo junto» es la lista completa, con búsqueda, filtros y orden.',
+      'En los controles del paquete de Meta4 y de Axton, entrá al control, tocá «Planilla completa» y elegí arriba: «Por categoría» junta los legajos con el mismo problema, «Cuadro resumen» muestra cuántos hay de cada uno y «Todo junto» es la lista completa, con búsqueda, filtros y orden.',
       'Lo que elijas queda para ese cliente en tu navegador y no le cambia nada a nadie más. «Volver a la del cliente» te deja la de todos.',
       'En «Tu revisión» respondés la categoría entera o legajo por legajo. Si respondiste uno aparte, la respuesta de la categoría no lo pisa.',
       'El color dice a cuántos les pasa: rojo si es más que el porcentaje del cliente, amarillo si es menos. No es el color del control.',
@@ -303,7 +304,7 @@ export const FAQ = [
       'Un motivo junta los legajos que tienen la misma diferencia: el mismo porcentaje, el mismo importe, un lado en cero o el mismo problema. Con uno que revises suele alcanzar para entender a todos los de ese grupo.',
       'Tocá un motivo y vas a ver sus legajos con el total. Tocá un legajo y se abre la Planilla del control con ese legajo buscado.',
       'La frase chica, cuando aparece, es una pista y no la causa: la app ve que todos tienen 12 % de más, no por qué. Los casos sueltos no se parecen a ninguno y se miran de a uno.',
-      'Está debajo del veredicto cuando corriste un solo control, y adentro de la tarjeta de cada control, en «Detalle», cuando corriste varios. Un mismo legajo puede estar en dos motivos y se cuenta una sola vez.',
+      'Está en la «Planilla completa» de cada control. Un mismo legajo puede estar en dos motivos y se cuenta una sola vez.',
     ],
     keywords: ['motivo', 'motivos', 'suelto', 'agrupado', 'mismo porcentaje', 'se repite', 'por qué hay diferencias', 'ver los motivos'],
   },
@@ -333,7 +334,7 @@ export const FAQ = [
     topic: 'results',
     question: '¿Cómo le cuento a otra persona cómo dio la corrida?',
     answer: [
-      'Al final de la solapa «Resumen», abrí «Resumen para pegar en Teams o en un mail» y tocá «Copiar el resumen». La app no lo manda: lo pegás vos.',
+      'Tocá «Exportar», arriba de todo, y elegí «Texto para Teams». Queda copiado. La app no lo manda: lo pegás vos.',
       'Dice cómo dio cada control, qué cambió contra la corrida anterior y si la corrida está en revisión o revisada. No lleva legajos, nombres ni importes. Para pasar el detalle usá «Exportar corrida», que sí los lleva.',
     ],
     keywords: ['resumen', 'pegar', 'teams', 'mail', 'copiar', 'avisar', 'contar'],
@@ -393,7 +394,7 @@ export const FAQ = [
     answer: [
       'Tocá «Todos» arriba de la tabla. Cuando hay diferencias, la tabla arranca filtrada en «Con diferencia» para que veas primero lo que hay que revisar. El buscador encuentra a cualquiera, aunque el filtro lo esconda.',
       'Los otros filtros separan el resto: «Dentro del margen», «Al centavo» y «Sin comparar». Uno en gris quiere decir que no hay ningún caso o que ese filtro no va con ese control: pasá el mouse por arriba y te lo dice.',
-      'Para llegar a la tabla, entrá a la solapa «Detalle», elegí la etapa y abrí la tarjeta del control. Si corriste un solo control no hay etapas.',
+      'Para llegar a la tabla, entrá al control y tocá «Planilla completa».',
     ],
     keywords: ['filtro', 'faltan filas', 'chips', 'ver todos', 'tabla incompleta', 'detalle', 'con diferencia'],
   },
@@ -404,7 +405,7 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Cómo bajo el resultado a Excel?',
     answer: [
-      'Entrá a la solapa «Detalle», elegí la etapa, abrí la tarjeta del control y tocá el «Exportar» de adentro. En casi todos dice «Exportar a Excel (.xlsx)»; los que arman un archivo para entregar lo nombran distinto.',
+      'Entrá al control, tocá «Planilla completa» y usá el «Exportar» de adentro. En casi todos dice «Exportar a Excel (.xlsx)»; los que arman un archivo para entregar lo nombran distinto.',
       'En los controles del paquete de Meta4 no hay Excel: elegí «Exportar CSV», que se abre en Excel, o «Copiar la tabla».',
       'El «Exportar corrida» de arriba de todo baja otra cosa: un resumen con el veredicto y una fila por control. Sirve de respaldo de la revisión, no para buscar un caso.',
       'Lleva datos de empleados: tratalo como confidencial. Si avisa que no se pudo cargar una parte de la app, revisá la conexión a internet y probá de nuevo.',
@@ -416,7 +417,7 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Cómo reviso las diferencias de a una y dejo asentado qué hice con cada una?',
     answer: [
-      'En la solapa «Resumen», tocá «Empezar a revisar». Aparece una diferencia por vez y elegís: corregir en el sistema, está bien, preguntar al cliente o dejar para después. También con las teclas 1 a 4; la Z deshace.',
+      'Arriba de la lista, tocá «Revisar de a uno». Aparece una diferencia por vez y elegís: corregir en el sistema, está bien, preguntar al cliente o dejar para después. También con las teclas 1 a 4; la Z deshace.',
       'Si muchos legajos tienen lo mismo, respondés una vez por todos. Con «Responder todo el control», una sola respuesta va para todo lo que te queda de ese control: sirve para dejarlo para después o darlo por bueno entero. Lo que ya respondiste no cambia. Antes de responder podés escribir una nota.',
       'Todo queda guardado con la corrida: podés cerrar y seguir después. El Excel de «Exportar corrida» suma una hoja con las decisiones, sin nombres de empleados.',
       'Responder no cambia el resultado: una diferencia explicada se sigue viendo como diferencia. Si corregís y volvés a correr, la app te recuerda qué habías respondido, pero tenés que responder de nuevo.',
@@ -429,7 +430,7 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Qué diferencia hay entre «Borrador» y «Revisada»?',
     answer: [
-      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Revisada», que es la que cuenta en «Estado mensual».',
+      'Cuando terminaste de revisar, tocá «Marcar como revisada». La corrida pasa de «Borrador» a «Revisada», que es la que cuenta en «Estado mensual».',
       'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. En el inicio, el color del mes junta el último resultado de cada control, aunque los hayas corrido en días distintos.',
       'Ojo: si la revisada tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Seguir revisando» y «Ver resultados» abren la corrida que explica el color del mes.',
       'Marcarla no corrige ni borra diferencias: deja asentado que alguien las miró. Si te equivocaste, tocá «Volver a borrador».',
@@ -442,7 +443,7 @@ export const FAQ = [
     question: '¿Por qué corrí un control y no lo veo en la lista ni en «Estado mensual»?',
     answer: [
       'En el inicio, fijate el mes de arriba: la lista arranca en el actual. Si corriste otro período, cambialo con las flechas. Los cuadraditos de cada fila dicen cómo cerraron los últimos seis meses: apoyá el mouse y leés cuál es.',
-      'En «Estado mensual» la grilla cuenta sólo las corridas revisadas. Si la tuya es un borrador, la celda tiene el borde punteado: tocala para abrirla y marcala con «Marcar como revisado», o tildá «Incluir borradores». También están listados abajo.',
+      'En «Estado mensual» la grilla cuenta sólo las corridas revisadas. Si la tuya es un borrador, la celda tiene el borde punteado: tocala para abrirla y marcala con «Marcar como revisada», o tildá «Incluir borradores». También están listados abajo.',
       'La grilla muestra los controles que ese cliente corrió alguna vez; los que nunca se corrieron se nombran abajo. Si hay más de un año, elegilo arriba. El botón de cada fila del inicio también sigue al mes que estás mirando.',
       'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador. Tampoco se guarda si cerraste la página antes de que terminara.',
     ],
@@ -455,7 +456,7 @@ export const FAQ = [
     answer: [
       'Desde los resultados, tocá «Volver a la configuración»: volvés con los controles y los archivos cargados. Cambiá sólo el que corregiste y ejecutá. En el paquete de Meta4 el botón es «Volver al paquete».',
       'Funciona con la última corrida, mientras no cierres ni recargues la página. Vuelve el Tabulado con que la corriste; a las 2 horas se borra solo y lo pide de nuevo. Si entrás por «Elegir controles», puede estar puesto el último que cargaste: miralo.',
-      'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior. En el Resumen, «Qué se arregló desde la última corrida» dice a quién corregiste, quién sigue y quién es nuevo.',
+      'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior. Al final de la lista, «Contra la corrida anterior» dice a quién corregiste, quién sigue y quién es nuevo.',
     ],
     keywords: ['repetir', 'reprocesar', 'ejecutar de nuevo', 'corregir un archivo', 'cargar otra vez', 'reconfigurar', 'recargar'],
   },

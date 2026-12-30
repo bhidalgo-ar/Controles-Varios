@@ -1,70 +1,51 @@
-// etapas.spec.js — El Detalle separado en pre nómina, nómina y post nómina, con cada control en un renglón (D-219).
+// etapas.spec.js — La lista por pre nómina, nómina y post nómina, y qué se lee al entrar a un control (D-219 y D-235).
 // Datos 100% inventados.
 import { test, expect } from '@playwright/test';
 import { guardarCorridaPorEtapa } from './helpers/corridaPorEtapa.js';
-import { abrirEnElResumen } from './helpers/solapaResumen.js';
+import { abrirControl, abrirCorrida, abrirPlanilla } from './helpers/resultados.js';
 
-const etapa = (page, nombre) => page.locator('.etapas__btn', { hasText: nombre });
-const ficha = (page, id) => page.locator(`.control-card[data-control-id="${id}"]`);
-const detalle = (page) => page.getByRole('tab', { name: 'Detalle', exact: true }).first().click();
+const etapa = (page, id) => page.locator(`[data-etapa-tablero="${id}"]`);
+const linea = (page, id) => page.locator(`.tablero__linea[data-abrir="${id}"]`);
 
 async function abrir(page, opciones) {
   await page.goto('/');
-  await abrirEnElResumen(page, await guardarCorridaPorEtapa(page, opciones));
-  await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
+  await abrirCorrida(page, await guardarCorridaPorEtapa(page, opciones));
 }
 
-test('muestra una etapa por vez y arranca en la primera que pide algo', async ({ page }) => {
+test('cada etapa muestra los suyos, y la que no se corrió no aparece', async ({ page }) => {
   await abrir(page);
-  await detalle(page);
-  await expect(etapa(page, 'Pre nómina')).toHaveAttribute('aria-pressed', 'true');
-  await expect(etapa(page, 'Pre nómina')).toContainText('1 con diferencias');
-  await expect(etapa(page, 'Post nómina')).toBeDisabled();
-  await expect(etapa(page, 'Post nómina')).toContainText('No se corrió');
-  await expect(ficha(page, 'm4p_dotacion')).toBeVisible();
-  await expect(ficha(page, 'm4p_netos')).toBeHidden();
+  await expect(etapa(page, 'post')).toHaveCount(0);
+  await etapa(page, 'pre').click();
+  await expect(linea(page, 'm4p_dotacion')).toBeVisible();
+  await expect(linea(page, 'm4p_netos')).toHaveCount(0);
   // El que cerró no se pierde: está plegado al final de su etapa.
-  await expect(ficha(page, 'm4p_vencimientos')).toBeHidden();
-  await page.locator('.etapas__cerraron:visible > summary').click();
-  await expect(ficha(page, 'm4p_vencimientos')).toBeVisible();
+  await expect(linea(page, 'm4p_vencimientos')).toBeHidden();
+  await page.locator('[data-pliegue="bien"] > summary').click();
+  await expect(linea(page, 'm4p_vencimientos')).toBeVisible();
 
-  await etapa(page, 'Nómina').nth(1).click();
-  await expect(ficha(page, 'm4p_netos')).toBeVisible();
-  await expect(ficha(page, 'm4p_dotacion')).toBeHidden();
+  await etapa(page, 'nomina').click();
+  await expect(linea(page, 'm4p_netos')).toBeVisible();
+  await expect(linea(page, 'm4p_dotacion')).toHaveCount(0);
 });
 
-test('cerrada, la tarjeta es una línea; abierta, el aviso se lee una vez y las notas van detrás del «?»', async ({ page }) => {
+test('adentro de un control el aviso se lee una vez y las notas van detrás del «?»', async ({ page }) => {
   await abrir(page);
-  await detalle(page);
-  await etapa(page, 'Nómina').nth(1).click();
-  await page.locator('.etapas__cerraron:visible > summary').click();
-  const aportes = ficha(page, 'm4p_aportes');
-  await expect(aportes.locator('.control-card__headline')).toHaveText('78 legajos bien');
-  await expect(aportes.locator('.control-card__summary')).not.toContainText('Corrió con menos');
-  await aportes.locator('[data-ctrl-toggle]').click();
-  await expect(aportes.getByText('Corrió con menos')).toHaveCount(1);
-  await expect(aportes.getByText('Regímenes especiales')).toBeHidden();
-  await aportes.getByRole('button', { name: 'Qué compara' }).click();
-  await aportes.getByText('Cómo se calculó').click();
-  await expect(aportes.locator('.ayuda-notas li')).toHaveCount(6);
-  await expect(aportes.getByText('Regímenes especiales')).toBeVisible();
+  await abrirControl(page, 'm4p_aportes');
+  const control = page.locator('#js-resultados');
+  await expect(control.getByText('Corrió con menos')).toHaveCount(1);
+  await expect(control.getByText('Regímenes especiales')).toBeHidden();
+  await control.getByRole('button', { name: 'Qué compara' }).click();
+  await control.getByText('Cómo se calculó').click();
+  await expect(control.locator('.ayuda-notas li')).toHaveCount(6);
+  await expect(control.getByText('Regímenes especiales')).toBeVisible();
 });
 
-test('desde el Resumen, «Ver detalle» abre la etapa del control, y al volver queda la misma', async ({ page }) => {
+test('al volver a la corrida, el control sigue abierto donde estaba', async ({ page }) => {
   await abrir(page, { conPost: true });
-  await page.locator('[data-hero-detail="m4p_acreditacion"]').first().click();
-  await expect(etapa(page, 'Post nómina')).toHaveAttribute('aria-pressed', 'true');
-  await expect(ficha(page, 'm4p_acreditacion').locator('[data-ctrl-toggle]')).toHaveAttribute('aria-expanded', 'true');
-
-  // Uno que cerró se abre aunque esté plegado.
-  await page.getByRole('tab', { name: 'Resumen', exact: true }).first().click();
-  await page.locator('.rsm-estado--plegado > summary').click();
-  await page.locator('[data-hero-detail="m4p_aportes"]').first().click();
-  await expect(ficha(page, 'm4p_aportes')).toBeVisible();
-
+  const ficha = await abrirPlanilla(page, 'm4p_acreditacion');
   const url = page.url();
   await page.goto('/#/');
   await expect(page.locator('.home-table__row').first()).toBeVisible();
   await page.goto(url);
-  await expect(ficha(page, 'm4p_aportes')).toBeVisible();
+  await expect(ficha).toBeVisible();
 });

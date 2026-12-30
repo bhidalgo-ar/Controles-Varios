@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): los resultados son una sola pantalla — 2026-12-30
+
+Ningún control cambia lo que marca ni la cantidad de casos (D-235).
+
+- **Sin las solapas «Controles», «Resumen» y «Detalle».** Arriba, si se puede liberar y cuánto falta. Abajo, la lista, por control o por legajo. El
+  detalle de cada control está adentro del control.
+- **La franja azul tiene un cuadro por control,** en el orden de la lista, con lo que falta resolver en cada uno. Se toca y abre ese control.
+- **«Lo corrijo» queda en amarillo** en la franja, en la lista y al lado del cliente, con «Falta corregir 1 caso», hasta que se corrige y se vuelve a
+  ejecutar. Antes quedaba en verde y decía que todo estaba resuelto.
+- **Los avisos que se pueden aceptar** van debajo de la tabla del control, plegados. El legajo se resuelve en la tabla.
+- **«Volver a marcar» un aviso aceptado** deja la pantalla en ese control.
+- **El texto para Teams** se copia desde «Exportar», y las líneas que separan un legajo de otro se ven más.
+- **Ya no están** la escala contra el umbral, las tarjetas con el mini gráfico de cada control ni la barrita de cuántos dieron bien en cada filtro. Los
+  gráficos de un control siguen en su «Planilla completa», plegados.
+
 ### feat(ui): los controles sin nada para comparar en el mes van en su propio grupo — 2026-12-30
 
 Ningún control cambia lo que marca. Baja la cuenta de casos: Piano 11/2026 pasa de 81 casos en 14 controles a 77 en 10 (D-234).

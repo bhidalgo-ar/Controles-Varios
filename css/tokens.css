@@ -153,6 +153,7 @@
   --paper:     #FCFCFB;
   --line:      #E7E6E6;
   --line-soft: #EFEEEC;
+  --line-legajo: #A9B7C6;
   /* Sombra que avisa que una planilla sigue para el costado (ver .rb-grid-wrap). */
   --scroll-shadow: rgba(21, 38, 61, 0.22);
   /* Pista de la barra de scroll de las planillas: tiene que verse. Con la
@@ -247,10 +248,6 @@
      sobre un fondo que ya es casi negro no separa el modal del resto. */
   --overlay-bg: rgba(0, 0, 0, 0.45);
 
-  /* Pulso del punto de semáforo en verde (keyframes de components.css y
-     results.css, que tenían el verde cableado en tres lugares). */
-  --ok-pulse:     rgba(34, 197, 94, 0.45);
-  --ok-pulse-out: rgba(34, 197, 94, 0);
   /* Fondo del ícono de un casillero ya cargado. */
   --ok-soft-bg:   rgba(34, 197, 94, 0.18);
 
@@ -317,6 +314,7 @@
   --invert-error:        #FB8254;
   --invert-warn:         #F59E0B;
   --invert-ok:           #22C55E;
+  --tira-tx:             #0A1626;  /* el número de un cuadro: se lee sobre el rojo, el amarillo y el verde plenos, en los tres temas */
 
   /* Caja de conclusión de cada corte, pistas de barra y la caja de lectura de
      la evolución (el rojo más suave que --error-bg, que ahí pesaba de más). */
@@ -387,6 +385,7 @@
     --paper:     #042337;
     --line:      #1D4258;
     --line-soft: #12364B;
+    --line-legajo: #4A7690;
     --scroll-shadow: rgba(0, 0, 0, 0.60);
     --scroll-track: #1D4258;
 
@@ -509,6 +508,7 @@
   --paper:     #042337;
   --line:      #1D4258;
   --line-soft: #12364B;
+  --line-legajo: #4A7690;
   --scroll-shadow: rgba(0, 0, 0, 0.60);
   --scroll-track: #1D4258;
 
@@ -637,6 +637,7 @@
   --paper:     #FCFCFB;
   --line:      #E7E6E6;
   --line-soft: #EFEEEC;
+  --line-legajo: #A9B7C6;
   /* Sombra que avisa que una planilla sigue para el costado (ver .rb-grid-wrap). */
   --scroll-shadow: rgba(21, 38, 61, 0.22);
   /* Pista de la barra de scroll de las planillas: tiene que verse. Con la

@@ -39,6 +39,7 @@ function listaHtml(items, fila, resto) {
  * @param {boolean} [opts.soloLectura]          la corrida ya está marcada como revisada
  * @param {Map<string,string>} opts.borradores  notas escritas y todavía sin aceptar: volver a armar la pantalla no las pierde
  * @param {(marcas:object[], clave:string|null) => Promise<void>} opts.guardar  `clave`: el aviso, si fue uno solo
+ * @returns {string}  el nombre del bloque, para quien lo pliega: qué hay adentro y cuántos
  */
 export function montarAvisosAceptables(host, { grupos, run, soloLectura = false, borradores, guardar }) {
   const marcas = new Map((run.aceptados || []).filter(m => m.aceptado).map(m => [`${m.controlId}|${m.id}`, m]));
@@ -64,24 +65,23 @@ export function montarAvisosAceptables(host, { grupos, run, soloLectura = false,
   const filaAceptada = (a) => `
     <li>
       <span class="aceptar__texto">${esc(a.texto)} <em>${esc(textoAceptado(a.marca) + deDonde(a.marca))}</em></span>
-      ${soloLectura ? '' : `<span class="aceptar__accion"><button type="button" class="btn btn--sm btn--ghost" data-volver="${esc(a.clave)}" aria-label="${esc(`Volver a marcar. ${a.texto}`)}">Volver a marcar</button></span>`}
+      ${soloLectura ? '' : `<span class="aceptar__accion"><button type="button" class="btn btn--sm btn--ghost" data-remarcar="${esc(a.clave)}" aria-label="${esc(`Volver a marcar. ${a.texto}`)}">Volver a marcar</button></span>`}
     </li>`;
 
   const grupoHtml = (g) => {
     const pendientes = pendientesDe(g.controlId), aceptadas = avisos.filter(a => a.controlId === g.controlId && a.marca);
     return `
       <section class="aceptar__grupo" aria-label="${esc(g.label)}">
-        <h4>${esc(g.label)}</h4>
+        ${grupos.length > 1 ? `<h4>${esc(g.label)}</h4>` : ''}
         ${pendientes.length && !soloLectura ? `<p class="aceptar__efecto">${esc(EFECTO[pendientes[0].alcance](run.period))}
           ${pendientes.length > VISIBLES ? `<button type="button" class="btn btn--sm btn--secondary" data-aceptar-todos="${esc(g.controlId)}">Aceptar todos (${pendientes.length})</button>` : ''}</p>` : ''}
         ${listaHtml(pendientes, filaPendiente, 'aviso')}
-        ${aceptadas.length ? `<h5>Aceptados · ${aceptadas.length}</h5>${listaHtml(aceptadas, filaAceptada, 'aceptado')}` : ''}
+        ${aceptadas.length ? `${pendientes.length ? `<h5>Aceptados · ${aceptadas.length}</h5>` : ''}${listaHtml(aceptadas, filaAceptada, 'aceptado')}` : ''}
       </section>`;
   };
 
   host.innerHTML = `
     <section class="aceptar" tabindex="-1" aria-label="Avisos que podés aceptar">
-      <h3 class="rsm-card__title">${avisos.some(a => !a.marca) ? 'Avisos que podés aceptar' : 'Avisos aceptados'}</h3>
       <p class="alert alert--danger" role="alert" data-error hidden></p>
       ${grupos.map(grupoHtml).join('')}
       ${soloLectura ? '<p class="aceptar__efecto">La corrida está marcada como revisada. Para cambiar un aviso, primero volvela a borrador.</p>' : ''}
@@ -108,7 +108,7 @@ export function montarAvisosAceptables(host, { grupos, run, soloLectura = false,
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.aceptarAviso) marcar([porClave.get(b.dataset.aceptarAviso)], true);
-    else if (b.dataset.volver) marcar([porClave.get(b.dataset.volver)], false);
+    else if (b.dataset.remarcar) marcar([porClave.get(b.dataset.remarcar)], false);
     else if (b.dataset.aceptarTodos) {
       const todos = pendientesDe(b.dataset.aceptarTodos);
       if (await showConfirm(`¿Aceptar los ${todos.length} avisos? Cada uno queda con la nota que le hayas escrito.`, { confirmLabel: 'Aceptar todos' })) marcar(todos, true);
@@ -118,14 +118,15 @@ export function montarAvisosAceptables(host, { grupos, run, soloLectura = false,
   host.oninput = (e) => { if (e.target.dataset.nota) borradores.set(e.target.dataset.nota, e.target.value); };
   // Enter en la nota acepta ese aviso: es el único botón de su renglón.
   host.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset.nota) { e.preventDefault(); marcar([porClave.get(e.target.dataset.nota)], true); } };
+  const sinAceptar = avisos.filter(a => !a.marca).length;
+  return sinAceptar ? `Avisos que podés aceptar · ${sinAceptar}` : `Avisos aceptados · ${avisos.length}`;
 }
 
 /** El foco al botón del aviso que se acaba de cambiar (o al bloque): la pantalla se armó de nuevo y si no se pierde. */
 export function enfocarAviso(host, clave) {
   if (!host) return;
-  const destino = [...host.querySelectorAll('[data-aceptar-aviso], [data-volver]')].find(b => (b.dataset.aceptarAviso || b.dataset.volver) === clave)
+  const destino = [...host.querySelectorAll('[data-aceptar-aviso], [data-remarcar]')].find(b => (b.dataset.aceptarAviso || b.dataset.remarcar) === clave)
     || host.querySelector('.aceptar');
-  const plegado = destino.closest('details');
-  if (plegado) plegado.open = true;
+  for (let plegado = destino.closest('details'); plegado; plegado = plegado.parentElement.closest('details')) plegado.open = true;
   destino.focus({ preventScroll: true });
 }

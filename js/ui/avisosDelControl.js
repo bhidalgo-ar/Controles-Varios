@@ -1,6 +1,6 @@
 // avisosDelControl.js — Lo que un control marcó y no es de un legajo: qué pasó, dónde y qué hacer, con sus dos respuestas (D-233).
 //
-// Es el mismo bloque en «Controles» y en el Detalle. Qué dice cada aviso lo arma `colaDeRevision` (js/controls/decisiones.js).
+// Qué dice cada aviso lo arma `colaDeRevision` (js/controls/decisiones.js).
 
 import { etiquetaDe } from '../controls/decisiones.js';
 

@@ -356,7 +356,7 @@ assert('el puente que publica el summarize es el que armó el run', sum.resumen.
 // Un run con causa parcial: la banda rayada de "Sin identificar" tiene que estar
 // dibujada. Sin ella, el corte se lee como completo — el default silencioso.
 {
-  const { buildHeroHtml } = await import('./js/ui/controlsResults.js');
+  const { analisisHtml } = await import('./js/ui/analisisDelControl.js');
 
   const conCausaParcial = resumenStats({
     unit: 'legajo', tolerance: 100, rows: FILAS, allRows: TODAS,
@@ -373,7 +373,7 @@ assert('el puente que publica el summarize es el que armó el run', sum.resumen.
       resumen: conCausaParcial,
     },
   };
-  const html = buildHeroHtml([item], [], 2).html;
+  const html = analisisHtml(item, { thresholdPct: 2 });
   assert('con unidentifiedCause presente, la banda rayada está dibujada',
     html.includes('rsm-cut__fill--unident'));
   assert('y la card lo dice en palabras', html.includes('El motor le pone rubro a 2 de 4 legajos'));
@@ -384,7 +384,7 @@ assert('el puente que publica el summarize es el que armó el run', sum.resumen.
     unit: 'legajo', tolerance: 100, rows: FILAS, allRows: TODAS,
     diff: (f) => f.dif, cause: () => null,
   });
-  const html2 = buildHeroHtml([{ ...item, summary: { ...item.summary, resumen: sinNingunaCausa } }], [], 2).html;
+  const html2 = analisisHtml({ ...item, summary: { ...item.summary, resumen: sinNingunaCausa } }, { thresholdPct: 2 });
   assert('sin ninguna causa atribuida, la card por causa no se renderiza',
     !html2.includes('Qué rubro la causa'));
 }

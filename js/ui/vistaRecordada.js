@@ -1,11 +1,11 @@
 // vistaRecordada.js — Cómo quedó la pantalla de resultados al irse, para encontrarla igual al volver (D-216).
 //
-// Por corrida: la solapa, las fichas abiertas y, en cada una, los filtros y la búsqueda de la barra que estaba a la vista.
+// Por corrida: lo elegido en la lista y, en cada planilla que se abrió, los filtros y la búsqueda.
 //
 // Vive sólo en memoria y se pierde al cerrar o recargar la pestaña: lo que se escribe en el buscador es un
 // legajo o un nombre, y eso no se guarda en ningún lado.
 
-const _porCorrida = new Map();   // runId → { solapa, tablero, abiertos, scroll, barras: { controlId: { filtros, busca } } }
+const _porCorrida = new Map();   // runId → { tablero, scroll, barras: { controlId: { filtros, busca } } }
 
 export const recordarVista = (runId, vista) => { _porCorrida.set(Number(runId), vista); };
 export const vistaRecordada = (runId) => _porCorrida.get(Number(runId)) ?? null;

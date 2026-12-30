@@ -25,7 +25,7 @@ const { runBrutos } = await import('./js/controls/brutos.js');
 const db = await import('./js/db.js');
 const { buildClientRowData } = await import('./js/ui/clientsList.js');
 const { checklistControls } = await import('./js/ui/checklistView.js');
-const { buildHeroHtml } = await import('./js/ui/controlsResults.js');
+const { veredictoDe } = await import('./js/ui/veredicto.js');
 const { buildRunExportItems } = await import('./js/ui/runExport.js');
 
 let ok = 0, fail = 0;
@@ -205,29 +205,21 @@ assert('la variante secundaria sólo tiene columna si se corrió',
     const summary = safeSummarize(ctrl, row.results);
     return { row, ctrl, summary, tier: semaforoTierOf(summary, 2) };
   });
-  const hero = buildHeroHtml(summaries, [], 2);
-  assert('con controles sin resultado el veredicto no es «Listo para liberar»', !hero.html.includes('Listo para liberar') && hero.html.includes('Falta controlar') && hero.overallTier === 'warn');
-  assert('y dice cuántos se controlaron y cuántos no', hero.html.includes('2 sin controlar · 1 en verde'));
-  assert('y nombra a los que faltan', hero.html.includes(CONTROL_REGISTRY.brutos.label) && hero.html.includes(CONTROL_REGISTRY.gs_pers.label));
+  const v = veredictoDe(summaries, []);
+  assert('con controles sin resultado el veredicto no es «Listo para liberar»', v.palabra === 'Falta controlar' && v.tier === 'warn', v);
+  assert('y dice cuántos no se controlaron', v.sinControlar === 2, v);
 }
 {
   // Los que corrieron y no pudieron comparar a nadie: ejecutados sí, controlados no.
-  const correr = (resultados) => {
-    const summaries = Object.entries(resultados).map(([controlId, results]) => {
-      const ctrl = CONTROL_REGISTRY[controlId];
-      const summary = safeSummarize(ctrl, results);
-      return { row: { controlId, results }, ctrl, summary, tier: semaforoTierOf(summary, 2) };
-    });
-    return buildHeroHtml(summaries, [], 2).html.match(/rsm-verdict__eyebrow">([^<]*)</)[1];
-  };
+  const correr = (resultados) => veredictoDe(Object.entries(resultados).map(([controlId, results]) => {
+    const ctrl = CONTROL_REGISTRY[controlId], summary = safeSummarize(ctrl, results);
+    return { row: { controlId, results }, ctrl, summary, tier: semaforoTierOf(summary, 2) };
+  }), []);
   const nada = { error: 'Sin controlar: falta el archivo.' };
   const varios = correr({ m4p_vacaciones: vacVerde, m4p_netos: nada, m4p_dotacion: nada });
-  assert('con varios controles arriba va cuántos son: el resto lo dice la bajada, una sola vez',
-    varios === '3 controles', varios);
-  const solo = correr({ m4p_netos: nada });
-  assert('con un solo control sin controlar, lo dice', solo === 'Veredicto · 1 control ejecutado · sin controlar', solo);
-  const todo = correr({ m4p_vacaciones: vacVerde });
-  assert('si se controló todo, no agrega nada', todo === 'Veredicto · 1 control ejecutado', todo);
+  assert('uno en verde no alcanza para liberar si otros dos no se controlaron', varios.palabra === 'Falta controlar' && varios.sinControlar === 2, varios);
+  assert('un solo control sin controlar tampoco', correr({ m4p_netos: nada }).palabra === 'Falta controlar');
+  assert('si se controló todo y dio bien, se puede liberar', correr({ m4p_vacaciones: vacVerde }).palabra === 'Listo para liberar');
 }
 {
   // El JSON baja como archivo: se intercepta el Blob para leer lo que dice.

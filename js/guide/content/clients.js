@@ -62,7 +62,7 @@ export const GUIDE_CLIENTS = {
       reading: 'Erviti y Datolo cobraron menos premio que el período anterior. Datolo tiene una ausencia cargada, así que la baja se explica. Erviti no tiene nada: ese es el que hay que preguntar.',
     },
     onDiff: [
-      'Empezá por «Legajos para poder explicar», en el Resumen: arriba van los que bajaron de escalón sin nada cargado. Muestra 10 como máximo: para verlos todos, usá en Fichas la marca «Bajó de escalón sin causa visible».',
+      'Empezá por «Legajos para poder explicar», en «Planilla completa»: arriba van los que bajaron de escalón sin nada cargado. Muestra 10 como máximo: para verlos todos, usá en Fichas la marca «Bajó de escalón sin causa visible».',
       'Abrí la ficha del empleado: compara los dos premios en los dos períodos y al pie te dice si hay algo para preguntar.',
       'A los que bajaron sin motivo, preguntale al cliente por qué antes de cerrar. Guiate por el escalón. Si la app no lo pudo calcular, guiate por los importes de cada período.',
     ],
@@ -100,7 +100,7 @@ export const GUIDE_CLIENTS = {
       reading: 'El Debe supera al Haber en 300.000: es lo que iba a la cuenta nueva, que quedó afuera. Mientras el asiento no cierre, todas las cuentas salen marcadas, aunque estén bien.',
     },
     onDiff: [
-      'Empezá por «Qué quedó afuera del asiento», en el Resumen: nombra cada cuenta y cada centro de costo que no está en la tabla y en cuántos movimientos aparece.',
+      'Empezá por «Qué quedó afuera del asiento», en «Planilla completa»: nombra cada cuenta y cada centro de costo que no está en la tabla y en cuántos movimientos aparece.',
       'Agregá lo que falta en el panel del Paso 2 y volvé a ejecutar. La cuenta va con su tipo, Resultado o Patrimonial, y la Patrimonial necesita además su categoría.',
       'Si faltan centros de costo en algunas filas, corregilas en el excel de origen: sin centro, la cuenta de Resultado no se puede armar.',
       'Si no quedó nada afuera y sigue sin cerrar, buscá en el excel los movimientos que traen un solo código de cuenta: suman de un lado y no del otro.',

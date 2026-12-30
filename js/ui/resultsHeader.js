@@ -7,10 +7,6 @@
 //
 //   volver · ● Cliente · Período · línea de veredicto      "Detalles del run" · ⬇ Exportar ▾
 //
-// Abajo de la barra queda una zona fija propia con las solapas
-// Resumen / Detalle y, a la derecha, cuándo se ejecutó el run y en qué estado
-// quedó (`renderResultsTabs`).
-//
 // Usada por controlsResults.js (run guardado) y controlsWizard.js (run rápido
 // del paso 3) — mismo componente en los dos casos (ver spec §1).
 //
@@ -48,79 +44,6 @@ export function mountResultsHeader({
     tools: run ? buildRunDetailsNode(run) : null,
     primary: exportItems?.length ? buildExportNode(exportItems, exportNote) : null,
   });
-}
-
-/**
- * La zona fija con las solapas Resumen / Detalle. El contenido de cada solapa
- * lo renderiza la pantalla en su propio contenedor (queda en el área que
- * scrollea): acá sólo se muestran y se ocultan.
- *
- * @param {HTMLElement} container - se reemplaza su contenido
- * @param {object} opts
- * @param {{id: string, label: string, panel: HTMLElement}[]} opts.tabs
- * @param {string} [opts.activeId] - default: la primera
- * @param {string} [opts.meta] - texto de la derecha ("Ejecutado el … · Borrador")
- * @param {(id: string) => void} [opts.onChange]
- * @returns {{ setActive(id: string): void, setMeta(text: string): void }}
- */
-export function renderResultsTabs(container, { tabs = [], activeId, meta, onChange = () => {} } = {}) {
-  let active = tabs.some(t => t.id === activeId) ? activeId : tabs[0]?.id;
-
-  container.className = 'results-tabsbar';
-  container.innerHTML = `
-    <div class="results-tabsbar__list" role="tablist" aria-label="Vistas del resultado">
-      ${tabs.map(t => `
-        <button type="button" class="results-tab" role="tab"
-          data-tab="${esc(t.id)}" aria-selected="false" tabindex="-1">${esc(t.label)}</button>
-      `).join('')}
-    </div>
-    <span class="results-tabsbar__meta"></span>
-  `;
-
-  const btns = new Map(
-    tabs.map(t => [t.id, container.querySelector(`[data-tab="${CSS.escape(t.id)}"]`)]),
-  );
-  const metaEl = container.querySelector('.results-tabsbar__meta');
-
-  function paint() {
-    for (const t of tabs) {
-      const isActive = t.id === active;
-      const btn = btns.get(t.id);
-      btn.classList.toggle('results-tab--active', isActive);
-      btn.setAttribute('aria-selected', String(isActive));
-      btn.tabIndex = isActive ? 0 : -1;
-      if (t.panel) t.panel.hidden = !isActive;
-    }
-  }
-
-  function setActive(id) {
-    if (!btns.has(id) || id === active) return;
-    active = id;
-    paint();
-    onChange(id);
-  }
-
-  for (const t of tabs) btns.get(t.id).addEventListener('click', () => setActive(t.id));
-
-  container.querySelector('.results-tabsbar__list').addEventListener('keydown', (e) => {
-    const ids = tabs.map(t => t.id);
-    const idx = ids.indexOf(active);
-    let next = null;
-    if (e.key === 'ArrowRight') next = (idx + 1) % ids.length;
-    else if (e.key === 'ArrowLeft') next = (idx - 1 + ids.length) % ids.length;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = ids.length - 1;
-    if (next === null) return;
-    e.preventDefault();
-    setActive(ids[next]);
-    btns.get(ids[next]).focus();
-  });
-
-  const setMeta = (text) => { metaEl.textContent = text || ''; };
-  setMeta(meta);
-  paint();
-
-  return { setActive, setMeta };
 }
 
 // ── Piezas que van a los slots de la barra ──────────────────────────────────
@@ -195,7 +118,7 @@ function renderRunPopover(el, run) {
     <div class="results-popover__actions">
       ${!isQuickRun && run.onToggleDefinitive ? `
         <button type="button" class="btn btn--ghost btn--sm" data-run-toggle-def>
-          ${isDefinitive ? '↩ Volver a borrador' : `${icon('revisado')} Marcar como revisado`}
+          ${isDefinitive ? '↩ Volver a borrador' : `${icon('revisado')} Marcar como revisada`}
         </button>
       ` : ''}
       ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar corrida</button>` : ''}
@@ -240,12 +163,6 @@ function runWarningsHtml(warnings) {
       </ul>
     </div>
   `;
-}
-
-/** "Ejecutado el 13/08/2026 14:02 · Borrador" — el meta de la barra de solapas. */
-export function runMetaLabel({ createdAtLabel, isQuickRun, isDefinitive }) {
-  const estado = isQuickRun ? 'Ejecución rápida' : isDefinitive ? 'Revisada' : 'Borrador';
-  return createdAtLabel ? `Ejecutado el ${createdAtLabel} · ${estado}` : estado;
 }
 
 function esc(str) {

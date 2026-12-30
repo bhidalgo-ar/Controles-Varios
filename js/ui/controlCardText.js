@@ -1,4 +1,4 @@
-// Qué texto va a la vista en la tarjeta de un control (solapa Detalle) y qué
+// Qué texto va a la vista en la pantalla de un control y qué
 // queda plegado. Paso 10 del plan de uso del paquete Meta4 (09/12/2026): con el
 // paquete de un cliente real, cada tarjeta traía siete u ocho párrafos de
 // criterios y listas de conceptos, y la pantalla no se podía leer.

@@ -126,16 +126,15 @@ img { max-width: 100%; height: auto; display: block; }
   width: 100%;
 }
 
-/* El Detalle de los controles usa el ancho de la ventana, no el tope de 1280px
+/* La planilla de un control usa el ancho de la ventana, no el tope de 1280px
    (D-060). Las planillas piden hasta ~1700px: con el tope, en un monitor de
    1920 quedaban ~600px de columnas afuera de la vista y la app desperdiciaba
-   640px de pantalla. El Resumen —texto y tarjetas— mantiene el tope, porque
-   una línea de texto de 1800px no se lee. */
+   640px de pantalla. */
 .page-content--wide {
   max-width: none;
   padding-inline: var(--sp-6);
 }
-/* La solapa «Controles» también: arranca en la misma línea que las solapas y no crece más de lo que se lee de un vistazo (D-230). */
+/* La lista de resultados arranca en la misma línea que la barra y no crece más de lo que se lee de un vistazo (D-230). */
 .page-content--lista {
   max-width: 1920px;
   margin-inline: 0;
@@ -312,9 +311,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* La cabecera comprimida de la pantalla de resultados (.app-header--compact,
    44px, con su setCompactHeader) ya no existe: la barra es una sola y siempre
-   mide lo mismo. Resultados tampoco tiene ya una barra de veredicto propia —
-   su contexto vive en los slots de acá arriba y abajo le queda la zona de
-   solapas Resumen/Detalle (.results-tabsbar, en css/results.css). */
+   mide lo mismo. El contexto de Resultados vive en los slots de acá arriba. */
 
 /* ── Pasos del wizard, dentro de la barra ────────────────────────
    Antes eran una tira suelta de 32px al tope de la pantalla (.wizard-steps);

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { carpetaPaquete } from './helpers/paqueteBanfield.js';
-import { irAlResumen } from './helpers/solapaResumen.js';
+import { cierre } from './helpers/resultados.js';
 
 async function crearCliente(page, nombre, code) {
   await page.goto('/');
@@ -72,8 +72,8 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await page.locator('.js-control[data-control="m4p_acreditacion"] input[type="checkbox"]').uncheck();
     await expect(page.locator('.paq-barra')).not.toContainText('sin controlar');
     await page.locator('.js-run').click();
-    await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
-    await expect(page.locator('.results-ctrl-card', { hasText: 'Acreditación bancaria' })).toHaveCount(0);
+    await expect(page.locator('.tablero__linea').first()).toBeAttached();
+    await expect(page.locator('.tablero__linea', { hasText: 'Acreditación bancaria' })).toHaveCount(0);
   });
 
   test('un CSV suelto no borra el paquete cargado, y un doble clic contesta una sola pregunta', async ({ page }) => {
@@ -184,9 +184,7 @@ test.describe('Paso 4 · «legajos con diferencia» cuenta cada legajo una vez',
     await soltarPaquete(page);
     await page.locator('.js-run').click();
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
-    await irAlResumen(page);
-    await expect(page.locator('.rsm-kpis').first()).toBeVisible();
-    await expect(page.locator('.rsm-kpis').first()).toContainText(/legajos/i);
+    await expect(cierre(page)).toContainText(/\d+ de \d+ legajos con diferencia/);
     expect(errores).toEqual([]);
   });
 });
@@ -202,22 +200,19 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
 
     // Resultados: el titular separa lo que tiene diferencias de lo que no se controló.
-    const veredicto = page.locator('.rsm-verdict').first();
+    const veredicto = cierre(page);
     await expect(veredicto).toContainText('No liberar');
     await expect(veredicto).toContainText('sin controlar');
     await expect(veredicto).not.toContainText('Listo para liberar');
     // Contribuciones no pudo comparar y Acreditación bancaria esperaba el archivo del banco: los dos quedan en la corrida.
-    await expect(page.locator('.rsm-strip__block--unchecked')).toHaveCount(2);
-    // El sin controlar no suma al rojo: los bloques rojos son los controles con diferencias.
-    const rojos = await page.locator('.rsm-strip__block--error').count();
-    const tarjetasConDif = await page.locator('.results-ctrl-card--error').count();
-    expect(rojos).toBe(tarjetasConDif);
-    const tarjeta = page.locator('.results-ctrl-card--unchecked');
+    await expect(page.locator('.tira__c--unchecked')).toHaveCount(2);
+    // El sin controlar no suma a lo que hay que resolver: va en su grupo.
+    const tarjeta = page.locator('.tablero__grupo', { hasText: 'No se pudieron controlar' }).locator('li');
     await expect(tarjeta).toHaveCount(2);
-    // Está en el grupo «Sin controlar»: la tarjeta dice sólo por qué.
+    // Está en el grupo «Sin controlar»: la línea dice sólo por qué.
     await expect(tarjeta.filter({ hasText: 'Acreditación bancaria' })).toContainText('Falta el archivo del período');
-    // «Marcar como revisado» queda como estaba: no se bloquea.
-    await expect(page.locator('[data-hero-definitive]')).toBeEnabled();
+    // «Marcar como revisada» queda como estaba: no se bloquea.
+    await expect(page.locator('.tablero [data-revisada]')).toBeEnabled();
 
     // Lista de clientes: los dice aparte, no como diferencias. El «sin comparar» es Concepto que falta: el paquete de prueba no trae los tres meses anteriores de nadie.
     await page.goto('/');
@@ -252,16 +247,15 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await expect(carga).not.toContainText('(paquete Meta4)');
     await page.locator('.js-run').click();
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
-    await irAlResumen(page);
-    const resultados = page.locator('.rsm-board').first();
+    const resultados = page.locator('#js-resultados');
     await expect(resultados).toBeVisible();
     await expect(resultados).not.toContainText('(paquete Meta4)');
     await expect(resultados).not.toContainText('Hallazgos "a revisar"');
     await expect(resultados).toContainText('Variación de netos');
-    await expect(page.locator('.rsm-estado__title', { hasText: 'Sin controlar' })).toBeVisible();
+    await expect(page.locator('.tablero__grupo h3', { hasText: 'No se pudieron controlar' })).toBeVisible();
     // Una sola marca, con un solo nombre.
     await page.locator('.run-details > summary').click();
-    await expect(page.locator('.run-details')).toContainText('Marcar como revisado');
+    await expect(page.locator('.run-details')).toContainText('Marcar como revisada');
     await expect(page.locator('.run-details')).not.toContainText('Marcar como definitivo');
     expect(errores).toEqual([]);
   });

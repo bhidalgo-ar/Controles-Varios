@@ -141,7 +141,7 @@ const SCREEN = {
 
   export(d) {
     return {
-      html: app({ meta: '· Resultados · Detalle', body: `
+      html: app({ meta: '· Resultados · Planilla completa', body: `
         <div class="gs-cardhead"><h4>${esc(d.name)}</h4><span class="gs-menuhost"><span class="gs-btn gs-btn--main" data-t="exp">${icon('bajar')} Exportar ▾</span>
           <span class="gs-menu" data-t="menu"><em data-t="xl">${esc(d.menu)}</em></span></span></div><div class="gs-lines"><i></i><i></i><i></i><i></i></div>
         <div class="gs-file gs-file--land" data-t="file"><i></i>${esc(d.output || 'La tabla del control, con todos los casos')}</div>` }),
