@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(saldo-vacaciones): un legajo con error ya no frena a los demás — 2026-12-30
+
+- **El reporte sale igual** cuando un legajo no se puede leer: repetido, con otro Ingreso o Egreso, o con una fecha ilegible (D-240). Su fila va con
+  los datos de Vacaciones vacíos y el motivo en Observaciones.
+- **El error se ve:** el control queda en amarillo y dice cuántos legajos hay que completar a mano.
+- **Una corrida que no pudo controlar nada** ya no muestra la tilde verde ni «Corrida completa». La tarjeta dice por qué. Vale para todos los controles.
+- **Sigue sin generar** si el archivo está mal entero: no cierra con su TOTAL GENERAL, o falta el período o una columna.
+
 ### fix(saldo-vacaciones): un empleado que gozó días ya no frena el reporte de COTY — 2026-12-30
 
 - **El detalle de cada goce** que Axton agrega debajo del legajo ya no se toma como un legajo repetido (D-239). Sale una fila por persona.

@@ -6910,3 +6910,12 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Qué se hace.** Los datos salen de la fila del legajo y el detalle no se suma, porque «Gozados» ya lo incluye. Dos filas con días que corresponden siguen frenando, y también un detalle sin su legajo o con otro Ingreso o Egreso.
 - **Gozados de otro mes.** «Gozados» puede traer días de más de un mes. Si no coincide con el detalle del mes, sale igual y se avisa.
 - **El saldo no descuenta los días gozados.** Lo decidió Guille el 30/12/2026: se informan la cantidad y el importe del 800172 tal cual (D-099), que en 12/2026 son los del año completo también para quien gozó días. El asiento lleva otro número, el 898850, que es el 800172 menos los días gozados (2250). Está en revisión si se arma como en enero, con Meta4.
+
+## D-240 — Un legajo con error no frena el reporte, y una corrida sin controlar no lleva tilde verde
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille: «no cruzó nada con el error anterior en vez de al menos cruzar el resto de empleados y encima traer 0 errores».
+
+- **Error de un legajo.** Repetido en Vacaciones, detalle de goces sin su fila, Ingreso o Egreso distinto entre sus filas, o fecha ilegible. Sale con los datos de Vacaciones vacíos y «Error: … Completar a mano.» en Observaciones. No se elige una de las dos filas. La provisión y el saldo quedan, porque vienen de Liquidaciones.
+- **Error del archivo.** No cierra con el TOTAL GENERAL, no tiene período o le falta una columna. Sigue sin generar nada: ahí no se sabe qué falta.
+- **Que se vea.** Con un legajo con error, el control queda en amarillo (`semaforoFloor`) y lo dice en la corrida, en la lista de resultados y en su resumen.
+- **La corrida.** Si algún control quedó sin controlar, la barra va con ▲. Si quedaron todos, dice «No se pudo controlar nada». La tarjeta muestra el motivo en lugar de «Sin comparar». Es de la pantalla, así que vale para todos los controles.

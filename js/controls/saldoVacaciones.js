@@ -121,16 +121,15 @@ const LIQUIDACION_DE_BAJAS = /\(\s*bajas?\b/i;
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** 'dd/mm/aaaa' → 'AAAA-MM-DD' (o `null` si viene vacía). Una fecha ilegible corta. */
-function fechaISO(txt, columna, legajo) {
+/** 'dd/mm/aaaa' → 'AAAA-MM-DD' (o `null` si viene vacía). Una fecha ilegible tira error: es un problema de ese legajo. */
+function fechaISO(txt, columna) {
   const t = String(txt ?? '').trim();
   if (!t) return null;
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
   const d = m ? new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]))) : null;
   if (!d || d.getUTCDate() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1) {
     throw new ErrorDeNegocio(
-      `En el reporte de Vacaciones, la fecha de ${columna} "${t}" del legajo ${legajo} no tiene el formato `
-      + 'dd/mm/aaaa. No se puede armar el reporte con una fecha que no se entiende.'
+      `la fecha de ${columna} "${t}" de Vacaciones no tiene el formato dd/mm/aaaa`
     );
   }
   return d.toISOString().slice(0, 10);
@@ -257,29 +256,26 @@ function armarSaldoVacaciones(vacRows, mapping) {
   const gocesPorLegajo = groupRowsByLegajo(vacRows.filter(r => r.goce), 'legajo', { keyFn });
   const liqPorLegajo = groupRowsByLegajo(liq, 'legajo', { keyFn });
 
+  // Un legajo que no se puede leer no frena al resto (D-240): sale con sus datos de
+  // Vacaciones vacíos, dice por qué en Observaciones y el control lo marca.
+  const problemas = new Map();
   for (const [clave, grupo] of vacPorLegajo) {
     if (grupo.length > 1) {
-      throw new ErrorDeNegocio(
-        `En el reporte de Vacaciones el legajo ${clave} aparece ${grupo.length} veces (filas ${grupo.map(g => g.fila).join(', ')}), `
-        + 'sin contar el detalle de los días gozados. Se espera una sola: no se elige una en silencio. Revisá el archivo.'
-      );
+      problemas.set(clave, `aparece ${grupo.length} veces en Vacaciones (filas ${grupo.map(g => g.fila).join(', ')}), sin contar el detalle de los días gozados`);
     }
   }
   const gocesQueNoCierran = [];
   for (const [clave, goces] of gocesPorLegajo) {
+    if (problemas.has(clave)) continue;
     const resumen = vacPorLegajo.get(clave)?.[0];
     if (!resumen) {
-      throw new ErrorDeNegocio(
-        `En el reporte de Vacaciones el legajo ${clave} trae el detalle de días gozados (fila ${goces.map(g => g.fila).join(', ')}) `
-        + 'pero no su fila con los días que corresponden. Bajá el archivo de nuevo.'
-      );
+      problemas.set(clave, `Vacaciones trae sus días gozados (fila ${goces.map(g => g.fila).join(', ')}) pero no los que le corresponden`);
+      continue;
     }
     const distinta = goces.find(g => g.ingreso !== resumen.ingreso || g.egreso !== resumen.egreso);
     if (distinta) {
-      throw new ErrorDeNegocio(
-        `En el reporte de Vacaciones el legajo ${clave} trae un Ingreso o un Egreso distinto en la fila ${resumen.fila} `
-        + `y en la ${distinta.fila}: no se elige uno en silencio. Revisá el archivo.`
-      );
+      problemas.set(clave, `Vacaciones trae un Ingreso o un Egreso distinto en las filas ${resumen.fila} y ${distinta.fila}`);
+      continue;
     }
     const delMes = goces.reduce((s, g) => s + (g.goce.periodo === period ? g.goce.dias : 0), 0);
     if (Math.abs(delMes - (resumen.gozados ?? 0)) > TOL_TOTAL + EPS_FLOAT) {
@@ -295,7 +291,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
 
   // Universo: la unión de los dos archivos, en orden ascendente por legajo.
   const numerico = (k) => (/^\d+$/.test(k) ? Number(k) : null);
-  const claves = [...new Set([...vacPorLegajo.keys(), ...liqPorLegajo.keys()])].sort((a, b) => {
+  const claves = [...new Set([...vacPorLegajo.keys(), ...gocesPorLegajo.keys(), ...liqPorLegajo.keys()])].sort((a, b) => {
     const na = numerico(a), nb = numerico(b);
     if (na !== null && nb !== null) return na - nb;
     if (na !== null) return -1;
@@ -304,11 +300,11 @@ function armarSaldoVacaciones(vacRows, mapping) {
   });
 
   const filas = [];
-  const altas = [], bajas = [], sinProvision = [];
+  const altas = [], bajas = [], sinProvision = [], errores = [];
   const salidas = new Map();
 
   for (const clave of claves) {
-    const v = vacPorLegajo.get(clave)?.[0] || null;
+    const v = problemas.has(clave) ? null : vacPorLegajo.get(clave)?.[0] || null;
     const grupoLiq = liqPorLegajo.get(clave) || null;
 
     // Sumadas con el helper compartido; `null` = ninguna liquidación trajo dato.
@@ -317,20 +313,29 @@ function armarSaldoVacaciones(vacRows, mapping) {
     const bajaCant = sumColumn(grupoLiq, 'bajaCant');
     const bajaImp  = sumColumn(grupoLiq, 'bajaImp');
 
-    const ingreso = v ? fechaISO(v.ingreso, 'Ingreso', clave) : null;
-    const egreso  = v ? fechaISO(v.egreso, 'Egreso', clave) : null;
+    const fecha = (txt, columna) => {
+      try { return fechaISO(txt, columna); } catch (e) {
+        if (!(e instanceof ErrorDeNegocio)) throw e;
+        problemas.set(clave, e.message);
+        return null;
+      }
+    };
+    const ingreso = v ? fecha(v.ingreso, 'Ingreso') : null;
+    const egreso  = v ? fecha(v.egreso, 'Egreso') : null;
+    const problema = problemas.get(clave) || null;
 
     const tieneProvision = provCant !== null || provImp !== null;
     const tieneBaja = bajaCant !== null || bajaImp !== null;
     const esAlta = !!ingreso && ingreso.slice(0, 7) === period;
-    const esBaja = tieneBaja || !v || !!egreso;
+    const esBaja = tieneBaja || (!v && !problema) || !!egreso;
 
     const obs = [];
+    if (problema) obs.push(`Error: ${problema}. Completar a mano.`);
     if (esAlta && tieneProvision) obs.push('Alta del mes: se tomó la provisión de Axton; criterio a revisar.');
     else if (esAlta) obs.push('Alta del mes: criterio a revisar.');
     if (esBaja) {
       const falta = [];
-      if (!v) falta.push('no figura en el reporte de Vacaciones (sin alta, días ni saldo)');
+      if (!v && !problema) falta.push('no figura en el reporte de Vacaciones (sin alta, días ni saldo)');
       if (!tieneProvision) falta.push(`sin provisión ${cfg.codigoProvision} en Liquidaciones`);
       obs.push('Baja: criterio a definir.'
         + (falta.length ? ` ${falta[0].charAt(0).toUpperCase()}${falta[0].slice(1)}${falta[1] ? `; ${falta[1]}` : ''}.` : ''));
@@ -339,7 +344,8 @@ function armarSaldoVacaciones(vacRows, mapping) {
     }
 
     const legajo = numerico(clave) !== null ? numerico(clave) : clave;
-    const nombre = v ? conEspacioTrasLaComa(v.nombre) : (grupoLiq?.[0]?.nombre || null);
+    const enVacaciones = v || vacPorLegajo.get(clave)?.[0] || gocesPorLegajo.get(clave)?.[0];
+    const nombre = enVacaciones ? conEspacioTrasLaComa(enVacaciones.nombre) : (grupoLiq?.[0]?.nombre || null);
     const fila = {
       legajo,
       nombre,
@@ -359,10 +365,11 @@ function armarSaldoVacaciones(vacRows, mapping) {
     filas.push(fila);
 
     const ref = { legajo, nombre };
+    if (problema) errores.push({ ...ref, detalle: problema });
     if (esAlta) altas.push(ref);
     if (esBaja) bajas.push({ ...ref, detalle: obs.find(o => o.startsWith('Baja:')) });
     if (v && !tieneProvision && !esBaja) sinProvision.push(ref);
-    fila.marcas = [esAlta ? 'alta' : null, esBaja ? 'baja' : null, (v && !tieneProvision && !esBaja) ? 'sinProvision' : null]
+    fila.marcas = [problema ? 'error' : null, esAlta ? 'alta' : null, esBaja ? 'baja' : null, (v && !tieneProvision && !esBaja) ? 'sinProvision' : null]
       .filter(Boolean);
 
     // Dos claves distintas que se escriben con el mismo número (sólo pasa si el
@@ -405,7 +412,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
       general: totalGeneralDe(liqMeta.totales, { colsProv, colsBaja }),
       cierra: true,
     },
-    avisos: { altas, bajas, sinProvision, generales: avisosGenerales },
+    avisos: { errores, altas, bajas, sinProvision, generales: avisosGenerales },
   };
 }
 
@@ -568,6 +575,9 @@ export function summarizeSaldoVacaciones(results) {
 
   const a = results.avisos;
   const insights = [];
+  const nErr = a.errores?.length || 0;   // una corrida guardada antes de D-240 no lo trae
+  const conError = nErr ? `${nErr} legajo${nErr === 1 ? '' : 's'} con error` : null;
+  if (nErr) insights.push({ type: 'error', label: 'legajos con error, para completar a mano', value: nErr });
   if (a.altas.length) insights.push({ type: 'warning', label: 'altas del mes (criterio a revisar)', value: a.altas.length });
   if (a.bajas.length) insights.push({ type: 'warning', label: 'bajas (criterio a definir)', value: a.bajas.length });
   if (a.sinProvision.length) insights.push({ type: 'warning', label: 'legajos sin provisión en Liquidaciones', value: a.sinProvision.length });
@@ -578,7 +588,10 @@ export function summarizeSaldoVacaciones(results) {
   return {
     // Genera un archivo, no cruza nada: no hay diferencias que contar.
     status: 'info',
-    headline: `Saldo de vacaciones ${results.mesNombre} ${results.anio} generado — ${c.total} legajo${c.total === 1 ? '' : 's'}, listo para descargar.`,
+    headline: conError
+      ? `${conError}, para completar a mano. El resto del saldo de ${results.mesNombre} ${results.anio} está armado: ${c.total} legajo${c.total === 1 ? '' : 's'} en total.`
+      : `Saldo de vacaciones ${results.mesNombre} ${results.anio} generado — ${c.total} legajo${c.total === 1 ? '' : 's'}, listo para descargar.`,
+    ...(conError ? { semaforoFloor: 'warn', warnText: conError } : {}),
     insights,
     unit: null,
     unitsTotal: null,
@@ -628,13 +641,14 @@ function renderResumenTab(panel, results) {
   const c = results.conteos;
   const a = results.avisos;
   const t = results.totales;
-  const hayAvisos = a.altas.length || a.bajas.length || a.sinProvision.length || a.generales.length;
+  const errores = a.errores || [];
+  const hayAvisos = errores.length || a.altas.length || a.bajas.length || a.sinProvision.length || a.generales.length;
 
   renderVerdict(panel, {
-    tone: hayAvisos ? 'warn' : 'ok',
+    tone: errores.length ? 'error' : hayAvisos ? 'warn' : 'ok',
     title: `Saldo de vacaciones ${results.mesNombre} ${results.anio}: ${c.total} legajo${c.total === 1 ? '' : 's'}`,
     body: `${esc(results.fileName)} · la suma de las filas de Liquidaciones cierra con su TOTAL GENERAL. `
-      + (hayAvisos ? 'Hay criterios pendientes para revisar antes de mandarlo (abajo).' : 'Sin avisos.'),
+      + (errores.length ? 'Hay legajos con error para completar antes de mandarlo (abajo).' : hayAvisos ? 'Hay criterios pendientes para revisar antes de mandarlo (abajo).' : 'Sin avisos.'),
   });
 
   renderTiles(panel, [
@@ -647,7 +661,11 @@ function renderResumenTab(panel, results) {
     { label: 'Provisión del mes', value: esc(fmtNum(t.provImp)), sub: `${esc(fmtNum(t.provCant))} días de saldo` },
   ]);
 
-  const items = [];
+  const items = errores.map(e => ({
+    sev: 'hi', who: `Legajo ${e.legajo}${e.nombre ? ` ${e.nombre}` : ''}`,
+    what: `${e.detalle.charAt(0).toUpperCase()}${e.detalle.slice(1)}.`,
+    why: 'El resto del reporte está armado. Corregí el archivo y volvé a correr, o completá su fila a mano.',
+  }));
   if (a.altas.length) {
     items.push({
       sev: 'lo', who: 'Altas del mes',
@@ -719,6 +737,7 @@ function renderPlanillaTab(panel, results) {
     estadoDe: () => null,
     noAplica: NO_APLICA_REPORTE,
     marcas: [
+      { value: 'error', label: 'Con error', match: f => f.marcas.includes('error') },
       { value: 'alta', label: 'Alta del mes', match: f => f.marcas.includes('alta') },
       { value: 'baja', label: 'Baja', match: f => f.marcas.includes('baja') },
       { value: 'sinProvision', label: 'Sin provisión', match: f => f.marcas.includes('sinProvision') },

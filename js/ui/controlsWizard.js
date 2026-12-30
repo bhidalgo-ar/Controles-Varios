@@ -3192,11 +3192,14 @@ function renderRunBar(el, state, ui, root, { done, total }) {
   if (nSinMov > 0) partes.push(esc(`${nSinMov} sin movimientos en el mes`));
   if (nInfo > 0 && !soloReportes) partes.push(esc(`${nInfo} de generación de reporte`));
 
+  // Un control que no pudo controlar no es una corrida que salió bien: sin tilde verde (D-240).
+  const sinControlar = ui.units.filter(u => u.tier === 'unchecked').length;
+  const [tono, marca] = sinControlar ? ['warn', '▲'] : ['ok', '✓'];
   el.innerHTML = `
-    <div class="runbar runbar--ok">
-      <span class="runbar__mark runbar__mark--ok" aria-hidden="true">✓</span>
+    <div class="runbar runbar--${tono}">
+      <span class="runbar__mark runbar__mark--${tono}" aria-hidden="true">${marca}</span>
       <div class="runbar__body">
-        <div class="runbar__title">Corrida completa en ${esc(formatSeconds(ui.elapsedMs ?? 0))}</div>
+        <div class="runbar__title">${sinControlar && sinControlar === ui.units.length ? 'No se pudo controlar nada' : `Corrida completa en ${esc(formatSeconds(ui.elapsedMs ?? 0))}`}</div>
         <span class="runbar__meta">
           ${soloReportes
             ? 'Esta corrida sólo incluye controles de generación de reporte.'

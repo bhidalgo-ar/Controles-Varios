@@ -194,8 +194,9 @@
 - Qué es: control `saldo_vacaciones` (22º, "Generar Reporte", sólo COTY) que arma el `Saldo vac MM-AAAA.xlsx` desde los exports de Vacaciones y Liquidaciones de Axton, sin Tabulado.
 - Punto: reproduce el Excel aprobado de 09-2026 celda por celda y cruza contra la desglosada (898850: 262.764.464,21 en 122 de 122). Saldo y provisión = 800172 tal cual Axton (D-099). **Abierto:** altas del mes (¿1 día cada 20 trabajados?) y bajas (hoy salen con saldo y provisión vacíos). Códigos 800172/503310 sin editor en el Paso 2; pantalla sin mockup.
 - Próximo paso: que Willy abra la pantalla y que Gaby o las analistas lo corran con un mes real; con eso cerrar altas y bajas. Los archivos reales se suben a mano (el mail y SharePoint no los entregan).
-- 30/12/2026 (D-239): el detalle de los días gozados ya no frena el reporte. El saldo va tal cual lo informa Axton, sin descontarlos.
-- Detalle: `specs/saldo-vacaciones-coty.md`, **D-099**, **D-239**.
+- 30/12/2026 (D-239): el detalle de los días gozados ya no frena el reporte. El saldo va tal cual lo informa Axton, sin descontarlos. En revisión si se arma como lo hacía Meta4 en enero.
+- 30/12/2026 (D-240): un legajo con error ya no frena a los demás; sale marcado y el control queda en amarillo.
+- Detalle: `specs/saldo-vacaciones-coty.md`, **D-099**, **D-239**, **D-240**.
 
 ## Planilla Sindicato Perfumistas (COTY) — construida y verificada con el Tabulado de 11-2026; falta que Coni la suba al portal
 - Qué es: control `planilla_perfumistas` (48º, "Generar Reporte", sólo COTY, sin Tabulado de control) que arma el `.xls` del portal del Sindicato de Perfumistas desde el Tabulado General de Axton: legajos del convenio 157/91, sumados por legajo, 16 columnas, hoja Ayuda. Reemplaza el copiado a mano (ticket TKT-05031).

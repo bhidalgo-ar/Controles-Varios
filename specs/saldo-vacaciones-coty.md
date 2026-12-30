@@ -50,10 +50,11 @@ encabezado completo; cuál es el de la provisión y cuál el de la baja lo decid
   default «007» y «7» son el mismo empleado.
 - **Consolidar sumando en Liquidaciones** (`groupRowsByLegajo` + `sumColumn` de `consolidate.js`): un
   legajo con la liquidación de provisiones y la de su baja aparece en dos filas y se **suman**. En
-  Vacaciones se espera una fila por legajo; si hay dos, corta (no elige una en silencio).
+  Vacaciones se espera una fila por legajo; si hay dos, ese legajo sale con error (no elige una en silencio) y el resto sigue
+  **[30/12/2026; ver D-240]**.
 - **El detalle de un goce no es otra fila del legajo [30/12/2026; ver D-239].** Se reconoce porque trae vacías la primera `Dias` y
   `Gozados`, y con número la segunda `Dias`. Los datos salen de la fila del legajo; el detalle sólo sirve para avisar si los gozados no
-  coinciden con los del mes. Corta si le falta la fila del legajo o si trae otro Ingreso o Egreso.
+  coinciden con los del mes. Si le falta la fila del legajo o trae otro Ingreso o Egreso, el legajo sale con error (D-240).
 - **Un código en varias columnas** (por ejemplo, el 503310 de dos años) se suma y se avisa **[24/12/2026; ver D-145]**.
 - **Universo:** la unión de los legajos de los dos archivos, en orden ascendente por número de legajo.
 - **Códigos de concepto:** `800172` y `503310` son **semilla** (`DEFAULT_SALDO_VAC_CONFIG`, D-035/D-039),
@@ -100,6 +101,7 @@ personas**.
 
 | Caso | Texto |
 |---|---|
+| El legajo no se puede leer en Vacaciones: repetido, detalle de goces sin su fila, otro Ingreso o Egreso, o una fecha que no es `dd/mm/aaaa` (D-240) | `Error: <motivo>. Completar a mano.` Los datos de Vacaciones van vacíos; saldo y provisión quedan. El control sale en amarillo |
 | Alta del mes (Ingreso dentro del mes del período) con 800172 | `Alta del mes: se tomó la provisión de Axton; criterio a revisar.` |
 | Alta del mes sin 800172 | `Alta del mes: criterio a revisar.` (seguido de `Sin provisión en Liquidaciones.` si no es baja) |
 | Baja (el legajo tiene 503310, **o** sólo está en Liquidaciones, **o** tiene Egreso) | `Baja: criterio a definir.` + qué falta, p. ej. ` No figura en el reporte de Vacaciones (sin alta, días ni saldo); sin provisión 800172 en Liquidaciones.` |
@@ -123,7 +125,9 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
   0,01 (estructural: mide si el archivo se leyó completo, no es el monto de diferencia del cliente).
   Sin fila `TOTAL GENERAL` también corta.
 - **Período** no determinable o con más de uno (§2).
-- **Legajo repetido en Vacaciones** (sin contar el detalle de los goces), o una fecha que no es `dd/mm/aaaa`, o un número ilegible.
+- **Un número ilegible.**
+
+Lo que falla en un solo legajo no corta: sale con error y el resto se arma (§4, D-240).
 
 ---
 

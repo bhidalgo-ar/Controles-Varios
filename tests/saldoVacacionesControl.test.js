@@ -38,6 +38,8 @@ const { runSaldoVacaciones, summarizeSaldoVacaciones, armarLibroSaldoVac, DEFAUL
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { filterControlsForClient } = await import('./js/controls/scope.js');
 const { FILE_TYPES } = await import('./js/ui/fileTypes.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+const { runCardHtml } = await import('./js/ui/corridaEnVivo.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -281,10 +283,27 @@ const rSinPeriodo = correr({ liq: liqRows().map(f => ({ ...f, liq: 'Provisiones 
 assert('sin período en el texto: error, no lo deduce del nombre del mes', rSinPeriodo.error && rSinPeriodo.error.includes('período'), rSinPeriodo.error);
 
 const rRepetido = correr({ vac: [...vacRows(), { legajo: '4', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
-assert('un legajo con dos filas de días en Vacaciones corta: no elige una fila en silencio',
-  rRepetido.error && rRepetido.error.includes('aparece 2 veces'), rRepetido.error);
+assert('un legajo con dos filas de días en Vacaciones no frena al resto: los demás salen igual (D-240)',
+  !rRepetido.error && rRepetido.filas.length === 5
+  && [1, 2, 3, 7].every(l => JSON.stringify(de(rRepetido, l)) === JSON.stringify(de(correr(), l))), rRepetido.error);
+assert('el repetido sale con sus datos de Vacaciones vacíos y dice por qué: no se elige una fila en silencio',
+  de(rRepetido, 4).dias === null && de(rRepetido, 4).ingreso === null && de(rRepetido, 4).nombre === 'CARRANZA, JULIAN'
+  && /Error: aparece 2 veces/.test(de(rRepetido, 4).obs) && !/Baja/.test(de(rRepetido, 4).obs)
+  && rRepetido.avisos.errores.length === 1, de(rRepetido, 4));
+{
+  const sErr = summarizeSaldoVacaciones(rRepetido);
+  assert('un legajo con error se cuenta en el resumen y el control no queda como si nada',
+    semaforoTierOf(sErr) === 'warn' && sErr.warnText === '1 legajo con error' && sErr.headline.includes('1 legajo con error')
+    && !sErr.headline.includes('listo para descargar'), sErr);
+  assert('sin legajos con error sigue siendo un reporte', semaforoTierOf(summarizeSaldoVacaciones(correr())) === 'info');
+  const tarjeta = (r) => { const summary = summarizeSaldoVacaciones(r);
+    return runCardHtml({ id: 'x', label: 'Saldo de vacaciones', status: 'done', ms: 1, summary, tier: semaforoTierOf(summary) }, {}); };
+  assert('la tarjeta de la corrida dice cuántos legajos tienen error', tarjeta(rRepetido).includes('1 legajo con error'));
+  assert('si el control no pudo correr, la tarjeta dice por qué y no «Sin comparar»',
+    tarjeta({ error: 'El archivo está cortado.' }).includes('El archivo está cortado.'));
+}
 const rRepetidoCeros = correr({ vac: [...vacRows(), { legajo: '04', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
-assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCeros.error && rRepetidoCeros.error.includes('aparece 2 veces'), rRepetidoCeros.error);
+assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCeros.avisos.errores[0]?.detalle.includes('aparece 2 veces'), rRepetidoCeros.error);
 
 // Un legajo que gozó días trae, debajo de su fila, una más por cada goce (COTY 12/2026, D-239).
 const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'SANGUINETTI,JAVIER', ingreso: '01/03/2015', diasGoce, periodo });
@@ -302,14 +321,15 @@ const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'S
     !otroMes.error && de(otroMes, 1).gozados === 5 && otroMes.avisos.generales.some(t => t.includes('5,00 gozados, 2,00 con período 09-2026')), otroMes.avisos);
   assert('el saldo es la cantidad del 800172: no descuenta los días gozados', de(uno, 1).saldo === 12.5 && de(uno, 1).gozados === 5, de(uno, 1));
   const otroEgreso = conGoces({ ...goce('0001', '5'), egreso: '10/09/2026' });
-  assert('un detalle con otro Egreso que su legajo corta: no se pierde una baja en silencio',
-    /legajo 1 .*Egreso distinto/.test(otroEgreso.error || ''), otroEgreso.error);
+  assert('un detalle con otro Egreso que su legajo es un error de ese legajo: no se pierde una baja en silencio',
+    otroEgreso.avisos?.errores.length === 1 && /Egreso distinto/.test(de(otroEgreso, 1).obs) && de(otroEgreso, 1).saldo === 12.5, otroEgreso.error);
   const huerfano = correr({ vac: [...vacRows(), goce('55', '5')] });
-  assert('un goce sin la fila de su legajo corta', /legajo 55 .*no su fila/.test(huerfano.error || ''), huerfano.error);
+  assert('un goce sin la fila de su legajo es un error de ese legajo', /pero no los que le corresponden/.test(de(huerfano, 55)?.obs || '') && huerfano.filas.length === 6, huerfano.error);
 }
 
 const rFecha = correr({ vac: vacRows().map((f, i) => (i === 0 ? { ...f, ingreso: '2015-03-01' } : f)) });
-assert('una fecha que no es dd/mm/aaaa corta diciendo cuál', rFecha.error && rFecha.error.includes('2015-03-01'), rFecha.error);
+assert('una fecha que no es dd/mm/aaaa: ese legajo sale con la fecha vacía y dice cuál es',
+  de(rFecha, 1).ingreso === null && de(rFecha, 1).dias === 35 && de(rFecha, 1).obs.includes('2015-03-01') && rFecha.avisos.errores.length === 1, rFecha.error);
 
 const rAviso = correr({ mapping: { period: '2026-08' } });
 assert('si el período elegido en la app no es el de los archivos, avisa (y usa el de los archivos)',
