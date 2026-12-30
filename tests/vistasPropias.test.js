@@ -161,6 +161,10 @@ const suma = (d) => Math.round(d.partes.reduce((s, p) => s + p.amount, 0) * 100)
     sueldo('3', 1003, '2026-10-01', 'Liquidado con otro valor', true)] }]]));
   assert('recorrido: dos sueldos de la misma persona son dos, y el retroactivo se da por liquidado sólo si se liquidó (D-236)', iguales(plata.pasos.map(p => p.n), [5, 5, 2])
     && iguales(plata.grupos.map(g => [g.que, g.casos.length]), [['Cargadas con otro valor', 2], ['Cargadas y sin liquidar', 1], ['Otras cargadas y sin liquidar', 3]]) && /^2 sueldos: se mira que estén cargados/.test(plata.notas[0]), plata);
+  const puesto = (legajo, caso) => pl(legajo, null, caso, { ficha: 'cargo', concepto: 'Cambio de puesto' });
+  const fichas = recorridoDeNovedades('m4p_planilla_novedades', new Map([['m4p_novedades', cargadas], ['m4p_planilla_novedades', { filas: [puesto('1', 'Igual'), puesto('2', 'En la planilla y no cargado'), puesto('3', 'Cargado sin estar en la planilla')] }]]));
+  assert('recorrido: un cambio de puesto se pide y se carga, no se liquida (D-241)', iguales(fichas.pasos.map(p => p.n).slice(0, 2), [2, 1]) && fichas.notas.includes('1 cambio de ficha: no se liquida.')
+    && !fichas.grupos.some(g => /sin liquidar/.test(g.que) && g.casos.some(c => c.concepto === 'Cambio de puesto')), fichas);
   const ax = (legajo, banda, lado, motivo) => ({ legajo, codigo: '10', rotulo: 'Extra', banda, lado, motivo });
   const axton = recorridoDeNovedades('novedades_liquidacion', new Map([['novedades_liquidacion', { filas: [ax('1', 'coincide', null, null), ax('2', 'difiere', null, null), ax('3', 'sin_contraparte', 'solo_novedad', 'no_liquidado'),
     ax('4', 'sin_contraparte', 'solo_novedad', 'no_determinable_sin_totalizador'), ax('5', 'sin_contraparte', 'solo_liquidacion', 'liquidado_sin_novedad'), ax('6', 'sin_contraparte', 'solo_novedad', 'sin_liquidacion_esperada')] }]]));

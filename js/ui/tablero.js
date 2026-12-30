@@ -380,7 +380,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     const sinCuenta = SIN_CUENTA.includes(c.estado), sinFilas = sinFilasDe(c, g);
     const filtra = Object.entries(U.f).some(([k, v]) => v && !['orden', 'alReves'].includes(k));
     const { total, hechas, corregir } = cuenta(c), terminado = total > 0 && hechas === total;
-    const conteo = [fraseDelControl(c), c.results?.comprobado].filter(Boolean).join(' · ');
+    const conteo = [fraseDelControl(c), c.results?.comprobado, c.results?.cambiaron].filter(Boolean).join(' · ');
     const generales = generalesDe(c);
     return `
       <div class="tablero__nav"><div class="tablero__botones"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>${E.vino ? `<button type="button" class="btn btn--sm btn--ghost" data-k="vino" data-vuelve-al-caso>← ${esc(E.vino.label)}, legajo ${esc(E.vino.quien)}</button>` : ''}</div>

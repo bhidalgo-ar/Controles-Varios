@@ -1824,9 +1824,9 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 | Legajo · N° de empleado · Nombre | El legajo es el del sistema. |
 | Novedad | Si empieza con Vacaciones, Licencia o Ausencia va al control de ausencias. |
 | Dato del cliente · Unidad | El número tal como está en la celda del cliente, y si son pesos, horas o días. |
-| Desde · Hasta · Detalle | dd/mm/aaaa. En un sueldo, desde cuándo rige; en un retroactivo, el mes que se paga. |
+| Desde · Hasta · Detalle | dd/mm/aaaa. En un sueldo, desde cuándo rige; en un retroactivo, el mes que se paga. En «Ficha», el Detalle lleva «nuevo (antes: anterior)». |
 | Pestaña de origen · Celda | De dónde salió. La app abre esa celda y compara. |
-| Dónde va en Meta4 | «Novedad» (se carga), «Sueldo» (fase de alta), «Lo calcula Meta4» (retroactivo) o «Ficha» (no se paga). |
+| Dónde va en Meta4 | «Novedad» (se carga), «Sueldo» (fase de alta), «Lo calcula Meta4» (retroactivo) o «Ficha» (no se paga: va contra la ficha del legajo, abajo). |
 | Concepto Meta4 · Valor para Meta4 | El concepto es un número; el valor, ya con la cuenta de carga. |
 | Concepto Axton · Valor para Axton | La app no las lee todavía. |
 
@@ -1834,5 +1834,19 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 
 Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Si falta una columna, el archivo no se lee y dice cuál.
 
-**Corrido con Piano 11/2026.** Sola la del cliente: 15 novedades iguales. Con la estándar: 62 iguales, todos los datos comprobados y 4 cambios de puesto para mirar a mano. Con el paquete que tiene errores puestos a propósito marca un bono de más, otro con otro valor y un sueldo cambiado, que antes no se veía. Con la estándar alterada marca el bono borrado, el dato cambiado y la columna sin explicar.
+**Cambios de ficha (D-241).** `js/controls/cambiosDeFicha.js`; tests en `tests/cambiosDeFicha.test.js` y `tests/planillaEstandar.test.js`. El nombre de la novedad dice de qué dato habla: puesto o cargo (`hist_puestos`, `puestos`), categoría (`hist_categor`, `categorias`) o convenio (`hist_convenios`, `convenios`).
+
+| Qué encuentra en Meta4 al último día del mes | Cómo sale |
+|---|---|
+| El nombre que pidió el cliente | Bien, con la fecha desde la que rige |
+| El anterior, o nada | «En la planilla y no cargado», con el que sigue |
+| Otro que empezó a regir este mes o el anterior | «Cargado con otro valor» |
+| Un cambio del mes que la planilla no trae | «Cargado sin estar en la planilla» |
+| El paquete no trae la tabla, o es otro dato (área, centro de costo) | Aviso «Cambios de ficha sin comparar» |
+
+En Dotación van los cambios que rigen desde el primer día del mes anterior, sin alerta. Si la historia trae la fecha de carga, no se repite lo que ya estaba cargado al cierre del mes anterior. `hist_puestos` no la trae: un cambio de puesto puede salir dos meses seguidos.
+
+Con Piano 11/2026 v5, bajado el 30/12: los 4 cambios pedidos dan bien y no sale ninguno de más. En Axton, un cliente de 305 legajos: 5 de categoría y 3 de puesto de octubre a noviembre.
+
+**Corrido con Piano 11/2026, antes de D-241.** Sola la del cliente: 15 novedades iguales. Con la estándar: 62 iguales, todos los datos comprobados y 4 cambios de puesto para mirar a mano. Con el paquete que tiene errores puestos a propósito marca un bono de más, otro con otro valor y un sueldo cambiado, que antes no se veía. Con la estándar alterada marca el bono borrado, el dato cambiado y la columna sin explicar.
 

@@ -33,7 +33,8 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { legajosDeFilas } from './consolidate.js';
 import { armarRecibo, familiaDeDescuento, fraseDeRecibo, leerRecibo, resumenDeRecibo } from './reciboNetos.js';
-import { textoDeLegajo } from './datosDelLegajo.js';
+import { CAMPOS_FICHA, textoDeLegajo } from './datosDelLegajo.js';
+import { cambiosDeFicha } from './cambiosDeFicha.js';
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
@@ -73,7 +74,7 @@ import { reciboHtml, resumenHtml, comoLoCalculoHtml } from '../ui/reciboNetos.js
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
-import { periodToLabel } from '../utils/dates.js';
+import { fechaCorta, periodToLabel } from '../utils/dates.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
@@ -927,6 +928,7 @@ export const NECESIDADES = {
   },
   m4p_dotacion: {
     tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [],
+    tambienLee: ['cambios_ficha', ...CAMPOS_FICHA.flatMap(c => [c.historia, c.catalogo])],
     opcionales: [
       { tabla: 'netos_base', falta: p => { const h = historiaDotacion(p); return h.porImputacion && h.conBase && !p.netosBase; },
         sinElla: 'no entra quien cobró en otra empresa de la base antes de que empezara su fila' },
@@ -2600,6 +2602,18 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
     filas.push({ legajo: l, caso: 'Alta posterior a la liquidación del mes', alerta: false,
       obs: `Tiene alta el ${sinLiquidar.get(l)}, después de lo que cubrió la liquidación de este mes: se espera en la del mes que viene`, sugerencia: null });
   }
+  // Lo que cambió en la ficha desde el control anterior: se informa, no se marca (D-241). Lo que pidió el cliente se compara con su planilla.
+  const cambios = new Map();
+  for (const c of cambiosDeFicha(p, { desde: iniAnt, hasta: fin, vistos: cierreAnt && { hasta: finAnt, cierre: cierreAnt } })) {
+    if (lAct.has(c.legajo)) cambios.set(c.legajo, [...(cambios.get(c.legajo) || []), c]);
+  }
+  for (const [l, cs] of [...cambios].sort(([a], [b]) => a.localeCompare(b))) {
+    const caso = `Cambió de ${[...new Set(cs.map(c => c.campo.que))].join(' y ')}`;
+    const obs = cs.map(c => `${c.antes ? `De «${c.antes}» a «${c.ahora}»` : `Ahora es «${c.ahora}»`}${c.desde ? `, desde el ${fechaCorta(c.desde)}` : ''}.`).join(' ');
+    filas.push({ legajo: l, caso, alerta: false, sugerencia: null, obs, dice: `${caso}. ${obs}` });
+  }
+  const queCambio = [...new Set([...cambios.values()].flat().map(c => c.campo.que))];
+  if (cambios.size) notas.push(`Cambios de puesto, categoría o convenio${[...cambios.values()].flat().some(c => c.desde) ? ` que rigen desde el ${fechaCorta(iniAnt)}: si no dice qué tenía antes, el paquete no lo trae` : ' del Tabulado del mes anterior al de este mes'}.`);
   for (const l of bajasAct) filas.push({ legajo: l, caso: 'Baja del mes (liquidación final)', alerta: false, obs: '', sugerencia: null });
   for (const l of altasAct) filas.push({ legajo: l, caso: 'Alta del mes', alerta: false, obs: altasTardias.includes(l) ? 'Ingresó después del cierre del mes anterior' : '', sugerencia: null });
 
@@ -2611,6 +2625,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   const miradas = [...lAct].filter(l => !conFila.has(l)).sort().map(l => ({ legajo: l, dice: 'Sigue' }));
   return {
     controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, miradas, notas, parametrosCliente: [],
+    ...(cambios.size ? { cambiaron: `${cambios.size} con cambio de ${queCambio.join(' o ')}` } : {}),
     cuenta: {
       anterior: lAnt.size, bajasAnt: bajasAnt.length, altas: altasAct.length + altasSinLiq.length,
       pasesIn: pasesIn.length, pasesOut: pasesOut.length, esperado: esperadoN,

@@ -70,6 +70,8 @@ import { sinArchivos } from '../utils/rotulos.js';
 import { FORMATOS_PLANILLAS } from './meta4PlanillasFormatos.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { NOMBRE_ESTANDAR, esEstandar, leerEstandar, contraElOriginal, avisosDeEstandar } from './planillaEstandar.js';
+import { CAMPOS_FICHA } from './datosDelLegajo.js';
+import { campoDe, leerCambio, contraLaFicha, cambiosDeFicha } from './cambiosDeFicha.js';
 import { NoReconozco, plural, r4, exacto, sinCeros, esFecha, pad2, ymd, texto, normTxt, vacia, corto, textoMayus, lista, sinExtension, col, letra,
   claveLegajo, numero, numeroO0, codigo, fechaCelda, mesDeTexto, mesTxt, OPCIONES_LECTURA, grilla, base1904De, cel, hojasDe, celdaRef,
 } from './planillaCeldas.js';
@@ -89,11 +91,13 @@ const OPCIONALES = [
 
 /** De dónde sale qué legajos existen, y la equivalencia de los que la planilla trae con otro número. */
 const TAMBIEN_LEE = ['empleados', 'hist_empresas', 'hist_empresas_base', 'legajo_sap'];
+/** La ficha de cada legajo: para los cambios de puesto, categoría y convenio que pide la planilla estándar (D-241). */
+const FICHA = CAMPOS_FICHA.flatMap(c => [c.historia, c.catalogo]);
 
 /** Mismo formato que `NECESIDADES` (meta4Paquete.js). No miran el acumulado: `meses` es 0. */
 export const NECESIDADES_PLANILLAS = {
   [ID_10]: {
-    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: TAMBIEN_LEE,
+    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: [...TAMBIEN_LEE, ...FICHA],
     opcionales: [
       ...OPCIONALES,
       { tabla: 'val_fase_alta', falta: p => !p.tablas.val_fase_alta, sinElla: 'no se comparan los sueldos de la planilla estándar' },
@@ -851,6 +855,15 @@ function sumarAvisosDeLectura(plan, fueraDeLegajo, hacer) {
   return Object.fromEntries(xs.map(({ texto, ...a }) => [texto, { ...a, ...(hacer ? { hacer } : {}) }]));
 }
 
+/** Los cambios de ficha que no se pudieron comparar, con el porqué de cada uno. */
+function avisoDeFichas(sinComparar) {
+  if (!sinComparar.length) return [];
+  const viejo = sinComparar.some(x => /^el paquete no trae (los|las)/.test(x[3]));
+  return [{ clave: 'planilla-fichas', titulo: 'Cambios de ficha sin comparar', hacer: viejo ? 'Pedí el paquete de nuevo: el de ahora los trae.' : 'Fijate que estén en la ficha de Meta4.',
+    tabla: { columnas: ['Legajo', 'Novedad', 'Nuevo', 'Por qué'], filas: sinComparar },
+    texto: `${plural(sinComparar.length, 'cambio de ficha', 'cambios de ficha')} de la planilla sin comparar: ${[...new Set(sinComparar.map(x => x[3]))].join('; ')}.` }];
+}
+
 const mismosBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** El mes que la planilla dice de sí misma contra el período de la corrida. Lo que no coincide sale como aviso; devuelve lo que va a la nota. */
@@ -888,7 +901,14 @@ function sumarEstandar(plan, estandar, originales, res, periodo) {
     plan.avisos.push(...avisosDeEstandar(est, control, nombre));
     if (control) plan.comprobado = [(plan.comprobado?.[0] || 0) + control.comprobadas, (plan.comprobado?.[1] || 0) + est.filas.length];
     const nArchivo = plan.archivos.length;
-    for (const x of est.filas.filter(f => f.destino !== 'ficha')) {
+    for (const novedad of [...est.columnas.values()].map(c => c.ficha)) if (campoDe(novedad)) plan.fichasCubiertas.add(campoDe(novedad).k);
+    for (const x of est.filas) {
+      if (x.destino === 'ficha') {
+        const { pedido, antes } = leerCambio(x.detalle);
+        plan.fichas.push({ legajo: x.legajo, novedad: x.novedad, pedido, antes, desde: x.desde, valor: null, texto: `«${pedido || x.detalle}»`, hoja: x.hoja, celda: x.celda, archivo: control?.archivoDe.get(x) || nombre });
+        if (campoDe(x.novedad)) plan.fichasCubiertas.add(campoDe(x.novedad).k);
+        continue;
+      }
       const cuenta = Math.abs(x.valor - x.dato) <= TOL ? '' : `(${x.unidad || 'en la planilla'}, pasado a Meta4)`;
       const f = { legajo: x.legajo, concepto: x.concepto, valor: x.valor, leido: x.dato, texto: null, cuenta, unidad: cuenta ? '' : x.unidad, fecha: null, desde: x.desde, hasta: x.hasta,
         ausencia: x.ausencia && !fueraAus.has(x.concepto), hoja: x.hoja, celda: x.celda, archivo: control?.archivoDe.get(x) || nombre, nArchivo };
@@ -935,7 +955,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     esPlan: true, error: null, cliente: null, filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), archivos: [],
     avisos: [], notas: [], sinConcepto: [], indice: { filas: [], porNumero: new Map() }, cuentas: [], reemplazadas: [],
     notasVersiones: [], noSonAusencia: new Map(), noSonAusenciaPedidos: new Set(), criterios: null, formatosUsados: [],
-    informativasNota: [], tiposCambio: [], sinLeer: [], sueldos: [],
+    informativasNota: [], tiposCambio: [], sinLeer: [], sueldos: [], fichas: [], fichasCubiertas: new Set(),
   };
   const res = resolverCriterios(clientCode, explicitos);
   plan.criterios = res;
@@ -1132,6 +1152,8 @@ const ultimoDia = (period) => {
 const porLegajo = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
 /** 'AAAA-MM-DD' → 'DD/MM/AAAA', como lo lee el analista. */
 const dmy = (iso) => String(iso).slice(0, 10).split('-').reverse().join('/');
+/** El primer día del mes anterior al de `iso`. */
+const mesAntes = (iso) => { const [a, m] = iso.split('-').map(Number); return new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 10); };
 const CASO_NO_APLICA = 'En la planilla y no cargado: no aplica, el legajo ya era baja';
 const conNombre = (p, idc) => `${idc} ${p.nombreConcepto(idc) || '(sin nombre en la tabla de conceptos)'}`;
 
@@ -1248,7 +1270,7 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
 
   const n = new Proxy({}, { get: (o, k) => o[k] || 0 });
   const st = { n, porNum, ajeno, ini, fin, filas: [], legajos: new Set(), comparados: new Set(), noCubiertos: new Map(), ajenos: new Set(),
-    pl: new Map(), cm: new Map(), sinEmpresa: new Map(), bajas: new Map(), fueraDeLegajo: [], ilegibles, sinInicio: 0, multi, mixtos: new Set() };
+    pl: new Map(), cm: new Map(), sinEmpresa: new Map(), bajas: new Map(), fueraDeLegajo: [], fichasSinComparar: [], ilegibles, sinInicio: 0, multi, mixtos: new Set() };
   const fila = (legajo, idc, caso, extra, obs, sugerencia = null) => st.filas.push({
     legajo, concepto: idc === null ? '' : conNombre(p, idc), idc, caso, planilla: null, cargado: null, diferencia: null, origen: '',
     alerta: true, sugerencia, obs: `${prefijo}${obs}`, ...extra,
@@ -1276,6 +1298,28 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
     }
     n.iguales++;
     st.filas.push({ legajo: l, ...x, idc: f.concepto, caso: 'Igual', cargado: m4.valor, diferencia: dif, alerta: false, sugerencia: null, obs: '' });
+  };
+
+  /** Un cambio de puesto, categoría o convenio que pidió el cliente contra la ficha del legajo: se comparan los nombres. */
+  const cruzarFicha = (f, m4, l) => {
+    const que = campoDe(f.novedad), o = origen([f]), nom = `Cambio de ${que.que}`;
+    const x = { concepto: nom, ficha: que.k, planilla: f.pedido, cargado: m4.ahora || null, origen: o };
+    if (m4.esta === 'igual') {
+      n.iguales++;
+      st.filas.push({ legajo: l, ...x, idc: null, caso: 'Igual', diferencia: null, alerta: false, sugerencia: null, obs: m4.desde ? `En Meta4 rige desde el ${dmy(m4.desde)}.` : '' });
+      return;
+    }
+    const dice = (m4.ahora ? ` En Meta4 ${m4.esta === 'otro' ? 'tiene' : 'sigue'} «${m4.ahora}»${m4.desde ? `, desde el ${dmy(m4.desde)}` : ''}.` : ` En Meta4 no tiene ${que.que} cargado.`)
+      + (m4.existe ? '' : ` Ningún código de ${que.que} de Meta4 se llama «${f.pedido}».`);
+    if (m4.esta === 'otro') {
+      n.otroValor++;
+      fila(l, null, 'Cargado con otro valor', x, `Cargado con otro valor: ${nom} (${o}).${dice}${baja(l)}`);
+      return;
+    }
+    n.noCargado++;
+    const yaBaja = fechaBaja(l);
+    if (yaBaja) { n.noCargadoBaja++; st.bajas.set(l, yaBaja); }
+    fila(l, null, yaBaja ? CASO_NO_APLICA : 'En la planilla y no cargado', x, `En la planilla y no cargado en Meta4: ${nom} (${o}).${dice}${noAplica(l)}`, yaBaja ? 'explicado' : null);
   };
 
   let filas = soloAusencia ? plan.filas.filter(f => f.ausencia) : plan.filas;
@@ -1405,10 +1449,31 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
       st.comparados.add(l);
       cruzarSueldo(f, m4, l);
     }
+    const pedidos = new Set();
+    for (const f of plan.fichas) {
+      const l = porNum.get(f.legajo) ?? p.keyFn(f.legajo);
+      if (sinEmpresa(l)) { st.sinEmpresa.set(l, (st.sinEmpresa.get(l) || 0) + 1); continue; }
+      if (ajeno(l)) { st.ajenos.add(l); n.filasAjenas++; continue; }
+      const m4 = contraLaFicha(p, f, l, f.desde > fin ? f.desde : fin, mesAntes(ini));
+      pedidos.add(`${l}|${campoDe(f.novedad)?.k}`);
+      if (m4.falta) { st.fichasSinComparar.push([l, f.novedad, f.texto.slice(1, -1), m4.falta]); continue; }
+      n.filas++; n.pares++; n.fichas++;
+      st.legajos.add(l);
+      if (!conocidos.has(l)) { desconocidos.set(l, [...(desconocidos.get(l) || []), f.novedad.toLowerCase()]); continue; }
+      st.comparados.add(l);
+      cruzarFicha(f, m4, l);
+    }
+    for (const c of plan.fichasCubiertas.size ? cambiosDeFicha(p, { desde: ini, hasta: fin }) : []) {
+      if (!plan.fichasCubiertas.has(c.campo.k) || pedidos.has(`${c.legajo}|${c.campo.k}`) || sinEmpresa(c.legajo) || ajeno(c.legajo)) continue;
+      n.sinPlanilla++;
+      st.legajos.add(c.legajo);
+      fila(c.legajo, null, 'Cargado sin estar en la planilla', { concepto: `Cambio de ${c.campo.que}`, ficha: c.campo.k, cargado: c.ahora },
+        `Cargado en Meta4 sin estar en la planilla: ${c.campo.que} «${c.ahora}» desde el ${dmy(c.desde)}${c.antes ? `; antes, «${c.antes}»` : ''}.`);
+    }
   }
   for (const [l, ids] of [...desconocidos].sort((a, b) => porLegajo(a[0], b[0]))) {
     n.desconocidos++;
-    fila(l, null, 'Legajo que no está en Meta4', {}, `El legajo está en la planilla (conceptos ${ids.sort((a, b) => a - b).join(', ')}) y no figura en los datos de Meta4 leídos: no se pudo comparar.`);
+    fila(l, null, 'Legajo que no está en Meta4', {}, `El legajo está en la planilla (conceptos ${ids.sort(porLegajo).join(', ')}) y no figura en los datos de Meta4 leídos: no se pudo comparar.`);
   }
   return st;
 }
@@ -1571,8 +1636,9 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   }
   if (st.mixtos.size) fueraDeLegajo.push(`${plural(st.mixtos.size, 'concepto marcado', 'conceptos marcados')} como ausencia en una hoja de la planilla y sin marcar en otra (a revisar)`);
   // lo que no se pudo leer o no se reconoce sale como aviso: no se completa con nada
-  for (const a of plan.avisos) filas.push({ ...filaAviso('Planilla del cliente', a.texto), general: true });
-  const detalleFuera = sumarAvisosDeLectura(plan, fueraDeLegajo);
+  const avisos = [...plan.avisos, ...avisoDeFichas(st.fichasSinComparar)];
+  for (const a of avisos) filas.push({ ...filaAviso('Planilla del cliente', a.texto), general: true });
+  const detalleFuera = sumarAvisosDeLectura({ avisos }, fueraDeLegajo);
   if (plan.debajoNoLeidas) fueraDeLegajo.push(`${plural(plan.debajoNoLeidas, 'fila', 'filas')} con novedades debajo del total de la planilla que no se leyeron`);
   avisoSinEmpresa(st, filas, fueraDeLegajo);
 
@@ -1585,6 +1651,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     notas.push(`${plural(n.sueldos, 'sueldo o retroactivo', 'sueldos y retroactivos')} de la planilla estándar: el sueldo se compara contra el cargado en la fase de alta, vigente ese día; el retroactivo, contra lo que Meta4 liquidó en el mes con esa imputación. `
       + `Tolerancia de ${fmtNum(TOL_SUELDO)}: Meta4 guarda el sueldo sin centavos.`);
   }
+  if (n.fichas) notas.push(`${plural(n.fichas, 'cambio', 'cambios')} de puesto, categoría o convenio de la planilla estándar: se comparan por nombre contra lo que dice la ficha del legajo en Meta4 al último día del mes.`);
   if (n.sueldosSinTabla) fueraDeLegajo.push(`${plural(n.sueldosSinTabla, 'sueldo o retroactivo', 'sueldos y retroactivos')} sin comparar: el paquete no trae esa tabla`);
   if (enLosDos) {
     notas.push('Las ausencias de la planilla se comparan acá junto con todo lo demás, y además en el control de ausencias de la planilla: una misma diferencia de ausencias sale en los dos (el cliente tiene cargado que se comparen también acá).');
@@ -1658,7 +1725,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
     conteos: { evaluados: st.legajos.size, alertas: alertasDe(filas), comparados: st.comparados.size, novedades: n.filas, pares: n.pares, iguales: n.iguales + n.enCero,
       noCargados: n.noCargado, noCargadosBaja: n.noCargadoBaja, otroValor: n.otroValor, sinPlanilla: n.sinPlanilla, textoLibre: n.sinPlanillaTexto, otroMes: n.otroMesOk + n.otroMesMal,
-      desconocidos: n.desconocidos, avisosLectura: plan.avisos.length, archivos: plan.archivos.length,
+      desconocidos: n.desconocidos, avisosLectura: avisos.length, archivos: plan.archivos.length,
       ausenciasAparte: n.filasAparte, cargadosAparte: n.cargadosAparte, conceptosMixtos: st.mixtos.size },
   };
 }
@@ -1674,8 +1741,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
  */
 export function calcularPlanilla12(p, period, ctx, archivos) {
   const c = ctxDe(ctx);
-  const { plan: leido, cargados } = planDe(p, period, c, archivos);
-  const plan = { ...leido, avisos: leido.avisos.filter(a => !a.soloNovedades) };
+  const { plan, cargados } = planDe(p, period, c, archivos);
   const motivo = motivoNoCorre(p, plan, archivos);
   if (motivo) return noCorrio(ID_12, period, motivo);
   const res = plan.criterios;
@@ -1812,7 +1878,9 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
 const escHtml = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colTexto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => escHtml(f[key] || '—'), csv: f => f[key] || '', ...extra });
-const colImporte = (key, label, band, extra = {}) => ({ key, label, band, num: true, cell: f => escHtml(fmtNum(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : fmtNum(f[key])), ...extra });
+// Un cambio de puesto no es un número: va el nombre, tal cual (D-241).
+const valor = (v) => (typeof v === 'string' ? v : fmtNum(v));
+const colImporte = (key, label, band, extra = {}) => ({ key, label, band, num: true, cell: f => escHtml(valor(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : valor(f[key])), ...extra });
 // Los valores van sin TOTAL: hay días, horas y pesos en la misma columna.
 const columnas = ({ legajo, obs, sug }) => [legajo,
   colTexto('concepto', 'Concepto', 'Novedad'),
