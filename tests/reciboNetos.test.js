@@ -1,10 +1,11 @@
-// reciboNetos.test.js — La liquidación de los dos meses en la Variación de netos (D-220): cada parte tiene que sumar lo
-// que el control ya informó, y la frase tiene que nombrar al concepto que movió el neto.
+// reciboNetos.test.js — La liquidación de los dos meses en la Variación de netos (D-220, D-230): cada parte tiene que
+// sumar lo que el control ya informó, y el resumen tiene que explicar toda la diferencia del neto.
 globalThis.document ??= { addEventListener: () => {} };
 globalThis.window ??= { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 const { armarPaquete, runM4pNetos } = await import('./js/controls/meta4Paquete.js');
-const { leerRecibo, fraseDeRecibo, familiaDeDescuento, armarRecibo } = await import('./js/controls/reciboNetos.js');
-const { casosConReciboHtml } = await import('./js/ui/reciboNetos.js');
+const { leerRecibo, resumenDeRecibo, tituloConMes, fraseDeRecibo, familiaDeDescuento, armarRecibo } = await import('./js/controls/reciboNetos.js');
+const { conDatosDelLegajo } = await import('./js/controls/datosDelLegajo.js');
+const { casosConReciboHtml, resumenHtml } = await import('./js/ui/reciboNetos.js');
 const { motivosDe } = await import('./js/controls/motivos.js');
 const { topeDeFranja } = await import('./js/ui/vistasPropias.js');
 const { summarizeM4pNetos } = await import('./js/controls/meta4Paquete.js');
@@ -16,61 +17,75 @@ function assert(desc, val, detalle) {
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
 const cerca = (a, b) => Math.abs(a - b) < 0.011;
-const suma = (r, ids, k) => r.bloques.filter(b => !ids || ids.includes(b.id)).reduce((s, b) => s + b[k], 0);
+const lineasDe = (p) => p.bloques.flatMap(b => b.lineas);
+const suma = (xs, k) => xs.reduce((s, x) => s + x[k], 0);
 
-const tablas = paqueteNetos();
-const res = runM4pNetos([], [], { paquete: armarPaquete(tablas), period: '2026-12', carga: { tablas } });
+const tablas = paqueteNetos(), paquete = armarPaquete(tablas);
+const res = conDatosDelLegajo(runM4pNetos([], [], { paquete, period: '2026-12', carga: { tablas } }), paquete, '2026-12');
 const de = Object.fromEntries(res.filas.map(f => [f.legajo, f]));
 const casosDe = (r) => { const g = motivosDe('m4p_netos', r, summarizeM4pNetos(r)); return [...g.motivos.flatMap(m => m.casos), ...g.sueltos]; };
-const frase = (l) => fraseDeRecibo(de[l], leerRecibo(de[l], res));
+const recibo = (l) => leerRecibo(de[l], res), resumen = (l) => resumenDeRecibo(de[l], recibo(l));
+const parte = (l, id) => recibo(l).partes.find(p => p.id === id), causa = (l, id) => resumen(l).causas.find(c => c.id === id);
 
 // ── Cierra ───────────────────────────────────────────────────────────────────
-const conRecibo = res.filas.filter(f => f.recibo);
-assert('los legajos con algo para explicar traen su liquidación', ['1000', '1001', '1002', '1003', '1004', '1005', '1006'].every(l => de[l].alerta && de[l].recibo), res.filas.filter(f => f.alerta).map(f => f.legajo));
-assert('el que no varía no la guarda: no hace falta y ocupa lugar', !de['1100'].recibo && !de['1100'].alerta);
-const mal = conRecibo.filter(f => {
-  const r = leerRecibo(f, res), comparan = ['haberes', 'descuentos', 'ajustes'];
-  return !(cerca(suma(r, null, 'ant'), f.netoAnt) && cerca(suma(r, null, 'act'), f.netoAct)
-    && cerca(suma(r, comparan, 'ant'), f.habAnt) && cerca(suma(r, comparan, 'act'), f.habAct)
-    && cerca(r.compara.ant, f.habAnt) && cerca(r.compara.act, f.habAct));
+assert('todos traen su liquidación, también los que dieron bien', res.filas.every(f => f.recibo) && !de['1100'].alerta);
+const mal = res.filas.filter(f => {
+  const { partes } = leerRecibo(f, res), fijos = partes.find(p => p.id === 'fijos');
+  return !['ant', 'act'].every(k => cerca(suma(partes, k), k === 'ant' ? f.netoAnt : f.netoAct) && cerca(fijos[k], k === 'ant' ? f.habAnt : f.habAct)
+    && partes.every(p => cerca(suma(p.bloques, k), p[k]) && p.bloques.every(b => cerca(suma(b.lineas, k), b[k]))));
 });
-assert('en todos, los renglones suman el neto y el neto que se compara, los dos meses', conRecibo.length >= 7 && mal.length === 0, mal.map(f => f.legajo));
-assert('el neto redondeado deja un renglón de redondeo y no uno sin explicar',
-  !conRecibo.some(f => leerRecibo(f, res).bloques.some(b => b.lineas.some(l => l.nombre === 'Sin identificar'))));
+assert('en todos, los renglones suman cada parte, las partes suman el neto y los Fijos son lo que compara el control', res.filas.length >= 48 && mal.length === 0, mal.map(f => f.legajo));
+assert('en todos, la cuenta junta los aportes de cada parte en un renglón', res.filas.every(f => leerRecibo(f, res).partes.every(p => lineasDe(p).filter(l => /^aportes|jubil|ley 19032|obra social/i.test(l.nombre)).length <= 1)));
+assert('el neto redondeado deja un renglón de redondeo y no uno sin explicar', !res.filas.some(f => leerRecibo(f, res).partes.some(p => lineasDe(p).some(l => l.nombre === 'Sin identificar'))));
 
-// ── Dice qué pasó ────────────────────────────────────────────────────────────
+// ── El resumen ───────────────────────────────────────────────────────────────
+/** «Variables: Bono +780.000,00 | Ganancias: -130.000,00» */
+const enUnaLinea = (r) => r.causas.map(c => `${c.nombre}: ${c.conceptos.map(x => `${x.nombre} ${x.dif}`.trim()).join(', ')}`).join(' | ');
 {
-  const r = leerRecibo(de['1000'], res);
-  assert('nombra las horas extras que bajaron', r.movio.map(x => x.nombre).join() === 'Horas extras al 100 %' && r.movio[0].dif === -1060000, r.movio);
-  assert('…y del otro lado, los aportes y Ganancias que bajaron con ellas', r.compensa.map(x => x.nombre).sort().join() === 'Ganancias,aportes y cuota sindical', r.compensa);
-  assert('la frase lo dice entero', /^Lo que se compara bajó [\d.,]+ \(-[\d,]+ %\): Horas extras al 100 % \(-1\.060\.000,00\)\. Del otro lado, /.test(frase('1000')) && /menos descuento de Ganancias/.test(frase('1000')), frase('1000'));
-  const nohab = r.bloques.find(b => b.id === 'nohab');
-  assert('el SAC queda en lo que no se compara, con lo que le descontaron', nohab.lineas[0].codigo === '1300' && nohab.lineas[0].act === 2600000 && nohab.lineas.some(l => /^Aportes de lo que no se compara/.test(l.nombre) && l.act < 0), nohab);
-  assert('el anticipo pagado un mes y descontado al otro también', r.bloques.find(b => b.id === 'anticipos').lineas.map(l => [l.ant, l.act]).join('|') === '1200000,0|0,-1200000', r.bloques.find(b => b.id === 'anticipos'));
-  assert('se marca el renglón del concepto que lo movió', r.bloques.flatMap(b => b.lineas).filter(l => l.movio && l.codigo === '1110').length === 1);
+  const r = resumen('1007');
+  assert('dice cuánto más cobró; el mes va aparte, para donde no hay una columna que lo diga', r.titulo === 'Cobró 1.104.210,00 más' && tituloConMes(r) === 'Cobró 1.104.210,00 más que en noviembre (+29,47 %)', r);
+  assert('sólo los conceptos que cambiaron, con su más o su menos, de lo que más pesa a lo que menos y sin los aportes',
+    enUnaLinea(r) === 'Variables: Bono por objetivos 780000, Bono transporte -110000 | Fijos o habituales: Sueldo básico 450000, Presentismo 37000 | Retroactivos: Sueldo básico 330000 | Ganancias: -130000', enUnaLinea(r));
+  assert('por qué aparece, y que no hace falta decirlo junto al resumen', r.motivo === 'Los Fijos o habituales superan el corte de 10 %.' && !r.aparte, r);
 }
-assert('un descuento nuevo se dice como descuento', /más Embargo judicial \(-260\.000,00\)/.test(frase('1001')), frase('1001'));
-assert('anticipo sin uno pagado: lo dice primero y con el importe', /^Se le descontó un anticipo y 180\.000,00 no tienen uno pagado/.test(frase('1002')), frase('1002'));
-assert('…y entra a lo que se compara', leerRecibo(de['1002'], res).bloques.find(b => b.id === 'ajustes').lineas.some(l => l.act === -180000));
-assert('un alta dice que el mes anterior no cobró', /^El mes anterior no tuvo neto y este mes tiene/.test(frase('1003')), frase('1003'));
-assert('un aumento tapado por un préstamo', de['1004'].marcaPorHaberes && /haberes habituales variaron \+15,00 %: Sueldo básico \(\+300\.000,00\)\. El neto subió 49\.000,00 \(\+2,95 %\), dentro del corte\. Del otro lado, más Descuento préstamo/.test(frase('1004')), frase('1004'));
-assert('el retroactivo va aparte, por concepto', leerRecibo(de['1005'], res).bloques.find(b => b.id === 'retro').act === 74700, leerRecibo(de['1005'], res).bloques);
+{
+  assert('las horas extras que bajaron van en menos, y las Ganancias que bajaron con ellas, en más', /Fijos o habituales: Horas extras al 100 % -1060000 \| Ganancias: \d/.test(enUnaLinea(resumen('1000'))), enUnaLinea(resumen('1000')));
+  const sac = lineasDe(parte('1000', 'variables'));
+  assert('el SAC está en los Variables, con lo que le descontaron', sac[0].codigo === '1300' && sac[0].act === 2600000 && sac.some(l => l.nombre === 'Aportes' && l.act < 0), sac);
+  assert('el anticipo pagado un mes y descontado al otro también', lineasDe(parte('1000', 'anticipos')).map(l => [l.ant, l.act]).join('|') === '1200000,0|0,-1200000', parte('1000', 'anticipos'));
+  assert('se marca el renglón del concepto que movió a los Fijos', lineasDe(parte('1000', 'fijos')).filter(l => l.movio).map(l => l.codigo).join() === '1110');
+}
+assert('un descuento nuevo va en menos', enUnaLinea(resumen('1001')) === 'Fijos o habituales: Embargo judicial -260000', enUnaLinea(resumen('1001')));
+assert('un anticipo sin uno pagado se nombra, y no se repite en el motivo', enUnaLinea(resumen('1002')) === 'Fijos o habituales: Anticipo sin pago previo -180000' && !/180/.test(resumen('1002').motivo), resumen('1002'));
+assert('…y entra a los Fijos', lineasDe(parte('1002', 'fijos')).some(l => l.act === -180000));
+assert('un alta dice que el mes anterior no tuvo neto', resumen('1003').titulo === 'Sin neto en noviembre' && tituloConMes(resumen('1003')) === 'Sin neto en noviembre' && resumen('1003').pct === null, resumen('1003'));
+assert('un aumento tapado por un préstamo: el motivo no es el de siempre y va junto al resumen', de['1004'].marcaPorHaberes && resumen('1004').aparte
+  && resumen('1004').motivo === 'Haberes habituales +15,00 %: superan el corte de 10 %.' && enUnaLinea(resumen('1004')) === 'Fijos o habituales: Sueldo básico 300000, Descuento préstamo -200000', resumen('1004'));
+assert('el retroactivo va aparte', parte('1005', 'retro').act === 74700, parte('1005', 'retro'));
+assert('en una frase, lo mismo', fraseDeRecibo(de['1001'], recibo('1001')) === 'Cobró 260.000,00 menos que en noviembre (-19,28 %). Fijos o habituales: Embargo judicial -260.000,00. Los Fijos o habituales superan el corte de 10 %.', fraseDeRecibo(de['1001'], recibo('1001')));
 
-// ── No dice de más ────────────────────────────────────────────────────────────
+// ── No dice de más ni al revés ───────────────────────────────────────────────
 {
   // Un recibo armado a mano: columna → [mes anterior, este mes], con el signo que tiene en el neto.
-  const cat = { S: ['1000', 'Sueldo', '', 1, 1], H: ['1110', 'Horas extras', '', 1, 0], G: ['5010', 'Ganancias', 'ig', 0, 0], P: ['1300', 'SAC', '', 1, 1] };
-  const decir = (recibo, f) => { const fila = { alerta: true, recibo, varPct: 1, ...f }; return fraseDeRecibo(fila, leerRecibo(fila, { conceptosRecibo: cat, mesAnterior: '2026-11', period: '2026-12' })); };
-  const dev = decir([['c', 'S', 1000, 1000], ['c', 'G', 0, 300]], { netoAnt: 1000, netoAct: 1300, varHabPct: 30 });
-  assert('una devolución no se dice «menos descuento»', dev === 'El neto subió 300,00 (+30,00 %): Ganancias (+300,00).', dev);
-  const haberes = decir([['c', 'S', 1000, 700], ['c', 'H', 500, 100], ['c', 'G', -500, 200]], { netoAnt: 1000, netoAct: 1000, varHabPct: 0, varHhPct: -30, hhAnt: 1000, hhAct: 700, marcaPorHaberes: true });
-  assert('marcado por sus haberes habituales: la causa es uno de ellos y no una hora extra', /variaron -30,00 %: Sueldo \(-300,00\)\. El neto no cambió/.test(haberes), haberes);
-  const entero = decir([['n', 'P', 5000, 0], ['c', 'S', 0, 1000]], { netoAnt: 5000, netoAct: 1000, varPct: -80, varHabPct: null });
-  assert('sin neto que comparar el mes anterior, explica el neto entero, que es lo que lo marcó', /^El neto bajó 4\.000,00 \(-80,00 %\): SAC \(-5\.000,00\)\. Del otro lado, Sueldo \(\+1\.000,00\)/.test(entero), entero);
-  const informado = decir([['c', 'S', 1000, 1050], ['r', 'S', 0, 100]], { alerta: false, netoAnt: 1000, netoAct: 1150, varPct: 15, varHabPct: 5 });
-  assert('el que no se marca dice cuánto es de cada cosa', informado === 'El neto subió 150,00 (+15,00 %). No se compara: retroactivos (+100,00). Lo que se compara subió 50,00 (+5,00 %): no pasa el corte.', informado);
-  const antes = decir([['c', 'S', 1000, 1000], ['c', 'ant', -400, 0]], { netoAnt: 600, netoAct: 1000, varHabPct: 66.67 });
-  assert('un anticipo sin cubrir del mes anterior no parece de éste', /: el mes anterior se le había descontado un anticipo sin uno pagado \(\+400,00\)/.test(antes), antes);
+  const cat = { S: ['1000', 'Sueldo', '', 1, 1], H: ['1110', 'Horas extras', '', 1, 0], G: ['5010', 'Ganancias', 'ig', 0, 0], J: ['6000', 'Jubilación', 'ap', 0, 0], O: ['6030', 'Obra Social', 'ap', 0, 0], P: ['1300', 'SAC', '', 1, 1],
+    V: ['2256', 'Vacaciones', '', 1, 1], D: ['2251', 'Desc Dias Vacaciones', '', 1, 1] };
+  const armar = (xs, f) => { const fila = { alerta: true, recibo: xs, varPct: 1, varHabPct: 20, netoAnt: suma(xs.map(x => ({ v: x[2] })), 'v'), netoAct: suma(xs.map(x => ({ v: x[3] })), 'v'), ...f }; return [fila, leerRecibo(fila, { conceptosRecibo: cat, mesAnterior: '2026-11', period: '2026-12', umbralPct: '10' })]; };
+  const leer = (xs, f = {}) => resumenDeRecibo(...armar(xs, f)), linea = (xs, f) => enUnaLinea(leer(xs, f));
+  assert('una devolución de Ganancias suma, y lo que le vuelven a descontar resta', linea([['c', 'S', 1000, 1000], ['c', 'G', -200, 300]]) === 'Ganancias: 500' && linea([['c', 'S', 1000, 1000], ['c', 'G', 300, -200]]) === 'Ganancias: -500');
+  const pasada = linea([['c', 'S', 1000, 1100], ['c', 'G', -100, -400], ['c', 'devIg', 0, 350], ['n', 'P', 0, 900], ['n', 'devIg', 0, -350]]);
+  assert('Ganancias es la del recibo entero, no la que se reparte entre las partes', pasada === 'Variables: SAC 900 | Ganancias: -300 | Fijos o habituales: Sueldo 100', pasada);
+  assert('los aportes que siguen al sueldo no se nombran', linea([['c', 'S', 1000, 2000], ['c', 'J', -110, -220], ['c', 'O', -60, -120]]) === 'Fijos o habituales: Sueldo 1000');
+  const solos = linea([['c', 'S', 1000, 1010], ['c', 'J', -110, -400], ['c', 'O', -60, -120]]);
+  assert('…pero los que cambiaron por su cuenta sí: el resumen no puede decir que cobró menos sin decir por qué', solos === 'Aportes: -350 | Fijos o habituales: Sueldo 10', solos);
+  const vacaciones = linea([['c', 'S', 1000, 1000], ['n', 'V', 0, 900], ['n', 'D', 0, -900], ['n', 'P', 0, 500]]);
+  assert('dos conceptos que se anulan al centavo no se nombran', vacaciones === 'Variables: SAC 500', vacaciones);
+  const poco = linea([['c', 'S', 100000, 200000], ['n', 'P', 100, 200]]);
+  assert('lo que casi no pesa no se nombra, y sigue en la cuenta', poco === 'Fijos o habituales: Sueldo 100000' && armar([['c', 'S', 100000, 200000], ['n', 'P', 100, 200]])[1].partes.length === 2, poco);
+  const sinBase = leer([['n', 'P', 5000, 0], ['c', 'S', 0, 1000]], { varPct: -80, varHabPct: null });
+  assert('sin Fijos el mes anterior, el motivo lo dice junto al resumen', sinBase.aparte && sinBase.motivo === 'Sin Fijos o habituales en noviembre: se compara el neto total.' && sinBase.causas.length === 2, sinBase);
+  const noPasa = leer([['c', 'S', 1000, 1050], ['r', 'S', 0, 100]], { alerta: false, varPct: 15, varHabPct: 5 });
+  assert('el que dio bien también lo explica, y dice por qué no se marcó', noPasa.causas.length === 2 && noPasa.motivo === 'Los Fijos o habituales no superan el corte de 10 %.', noPasa);
+  assert('un anticipo sin cubrir del mes anterior va en más: este mes no se lo descontaron', linea([['c', 'S', 1000, 1000], ['c', 'ant', -400, 0]]) === 'Fijos o habituales: Anticipo sin pago previo 400');
 }
 
 // ── Los nombres ──────────────────────────────────────────────────────────────
@@ -99,6 +114,11 @@ assert('aportes, Ganancias y otros descuentos', ['jubilacion', 'ley 19032', 'ins
 }
 assert('el gráfico llega hasta donde está casi toda la nómina', topeDeFranja([...Array(99).fill({ v: 8 }), { v: -100 }], 10) === 20
   && topeDeFranja(Array(10).fill({ v: 44 }), 10) === 50 && topeDeFranja([{ v: 900 }], 10) === 100 && topeDeFranja([{ v: 1 }], 30) === 75);
+
+{
+  const html = resumenHtml(resumen('1007'));
+  assert('en el resumen cada concepto va con su signo y su color, y lo que no tiene concepto entra en un renglón', html.includes('<span>Bono transporte</span> <span class="num baja">-110.000,00</span>') && html.includes('class="porque__solo"><b>Ganancias</b>'), html);
+}
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

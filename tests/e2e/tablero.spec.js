@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
 import { guardarCorridaPorEtapa } from './helpers/corridaPorEtapa.js';
+import { guardarCorridaPorTipo } from './helpers/corridasPorTipo.js';
 
 const linea = (page, id) => page.locator(`.tablero__linea[data-abrir="${id}"]`);
 const legajos = (page) => page.locator('.tablero__tabla .casos__num');
@@ -120,7 +121,7 @@ test('lo respondido acá es lo mismo del Detalle, y al volver sigue abierto dond
   await page.getByLabel('Elegir los 12 de la lista').click();
   await page.locator('.tablero__acciones').getByRole('button', { name: 'Está bien' }).click();
   await expect(page.locator('.tablero__listo')).toBeVisible();
-  await page.getByRole('button', { name: 'Verlo de otra forma, en el Detalle' }).click();
+  await page.getByRole('button', { name: 'Ver en el Detalle' }).click();
   await expect(page.locator('.control-card[data-control-id="m4p_dotacion"] .casos__revision')).toContainText('12 de 12 con respuesta');
 
   await page.locator('[data-tab="controles"]').click();
@@ -145,4 +146,40 @@ test('el cuadradito de «Elegir todos» y los de la lista están en la misma lí
     const x = async (sel) => (await page.locator(sel).first().boundingBox()).x;
     expect(Math.abs(await x('[data-todos]') - await x('.tablero__tabla .tablero__tilde input'))).toBeLessThan(1);
   }
+});
+
+test('variación de netos: quién es, cuánto más cobró y por qué, sin abrir nada; y la cuenta por partes al abrirlo', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await abrir(page, guardarCorridaPorTipo, 'recibos');
+  await linea(page, 'm4p_netos').click();
+  await expect(page.locator('.tablero__tabla thead')).toContainText(/Neto de.Noviembre.2026/);
+  // Qué compara el control está detrás del «?»: aparece al pasar por encima y se va al salir (D-231).
+  const ayuda = page.locator('.tablero__titulo .help-popover__panel');
+  await expect(ayuda).toBeHidden();
+  await page.locator('.tablero__titulo .help-popover__btn').hover();
+  await expect(ayuda).toContainText('contra el mes anterior. Marca a quien varía más del 10 %.');
+  await page.mouse.move(0, 0);
+  await expect(ayuda).toBeHidden();
+  const caso = page.locator('.tablero__caso', { hasText: '1007' });
+  await expect(caso.locator('.casos__legajo')).toContainText('ERVITI WALTER');
+  await expect(caso.locator('.casos__legajo')).toContainText('Comercio · Vendedor A · Encargado de salón · 6 años de antigüedad');
+  await expect(caso).toContainText('Cobró 1.104.210,00 más');
+  await expect(caso.locator('.porque li b')).toHaveText(['Variables', 'Fijos o habituales', 'Retroactivos', 'Ganancias']);
+  await expect(caso.locator('.porque li').first()).toHaveText(/Variables\s*Bono por objetivos\s*\+780\.000,00\s*Bono transporte\s*-110\.000,00/);
+  await expect(caso.locator('.porque')).not.toContainText('portes');
+  await expect(caso.locator('.liq')).toHaveCount(0);
+
+  await caso.locator('[data-abre]').click();
+  await expect(caso.locator('.liq__parte')).toContainText([/Fijos o habituales.*\+11,11 %/, /Variables.*\+387,36 %/, /Retroactivos.*nuevo/]);
+  await expect(caso.locator('.liq__total')).toContainText('+1.104.210,00');
+  // Las dos tablas van al lado y ocupan todo el ancho.
+  const [izq, der, lista] = await Promise.all([caso.locator('.liq').first(), caso.locator('.liq').last(), page.locator('.tablero__tabla')].map(l => l.boundingBox()));
+  expect(Math.abs(izq.y - der.y)).toBeLessThan(1);
+  expect(der.x + der.width - izq.x).toBeGreaterThan(lista.width * 0.95);
+  expect(lista.width).toBeGreaterThan(1500);
+
+  await page.locator('[data-f="busca"]').fill('erviti');
+  await expect(legajos(page)).toHaveText(['1007']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

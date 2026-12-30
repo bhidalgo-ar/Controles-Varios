@@ -296,6 +296,10 @@ en **inglés** y todo lo que ve el analista —strings de UI, mensajes de error,
 tiene que leer en pantalla qué pasó y qué hacer. `esc()` sobre todo valor que entre a un template
 literal de HTML — los nombres vienen de un Excel de un tercero.
 
+**Poco texto en pantalla** (regla provisoria de Willy, 29/12/2026, a validar; D-231). Conceptos e importes en vez
+de frases; la explicación, detrás del «?» al lado del nombre (`renderHelpPopover`). Lo que falta, los errores y lo
+que hay que hacer quedan a la vista.
+
 No hay build step ni bundler, y es deliberado: la app se sirve estática y cualquiera la levanta sin
 instalar nada (`npm` es sólo para los tests). Las librerías entran por CDN desde `index.html`; no
 sumes dependencias de runtime.

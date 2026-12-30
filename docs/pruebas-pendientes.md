@@ -26,6 +26,9 @@
 
 - **La cuenta:** «Faltan resolver N casos» baja con cada respuesta y tiene que llegar a «Todos los casos están resueltos».
 - **El orden:** en cada grupo van pre nómina, nómina y post nómina, y la barrita de cada filtro coincide con los que ves en «Dieron bien» (29/12, D-228).
+- **Variación de netos:** ¿alcanza el resumen para tocar «Está bien» sin abrir la cuenta? ¿Sobra o falta algún concepto? ¿Se extrañan los aportes? ¿Ayudan el celeste y el ocre a ver qué subió y qué bajó? Abrí dos o tres y compará contra el recibo: cada concepto tiene que dar igual, y los aportes van sumados en un renglón (29/12, D-230).
+- **Poco texto:** ¿alcanza con el «?» al lado del nombre del control para saber qué compara? Si la regla sirve, se lleva a los demás controles (29/12, D-231).
+- **Quién es cada legajo:** pedí un paquete nuevo de Meta4 y fijate que cada uno traiga nombre, convenio, categoría y cargo, y que sean los del mes (29/12, D-230).
 - **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.
 - **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
 - **Lo que dio bien:** en cada control abrí un par de legajos de «Dieron bien» y compará la cuenta con el recibo (D-223). En Ganancias está paso por paso.

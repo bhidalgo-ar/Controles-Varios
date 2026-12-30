@@ -101,18 +101,21 @@ test('variación de netos: la liquidación del legajo, hacia abajo, en la revisi
   await page.locator('[data-hero-revisar]').click();
   const caso = page.locator('.revision__caso .liq-caso');
   await expect(caso).toHaveCount(1);
-  await expect(caso.locator('.liq')).toBeVisible();
-  await expect(caso.locator('summary').first()).toContainText('Sueldo básico (-1.350.000,00)');
+  await expect(caso.locator('summary').first()).toContainText('PALACIO RODRIGO');
+  await expect(caso.locator('summary').first()).toContainText('Cobró 1.228.400,00 menos que en noviembre (-85,55 %)');
+  await expect(caso.locator('.porque li')).toHaveText(/Sueldo básico\s*-1\.350\.000,00/);
+  await expect(caso.locator('.liq').first()).toBeVisible();
 
   // Tocar un punto del gráfico lleva a la liquidación de ese legajo, ya abierta.
   await page.locator('#js-hero circle[data-caso="1000"]').click();
   const ficha = page.locator('#js-tab-detalle .ficha[data-ficha-id="1000"]');
-  await expect(ficha.locator('.liq__movio')).toHaveCount(1);
-  await expect(ficha.locator('.liq__movio')).toContainText('Horas extras al 100 %');
-  await expect(ficha.locator('.liq__total').last()).toContainText('4.106.600,00');
+  await expect(ficha.locator('.liq').first().locator('.liq__movio')).toHaveCount(1);
+  await expect(ficha.locator('.liq').first().locator('.liq__movio')).toContainText('Horas extras al 100 %');
+  await expect(ficha.locator('.liq__parte')).toContainText(['Fijos o habituales', 'Variables', 'Anticipos']);
+  await expect(ficha.locator('.liq__total')).toContainText('4.106.600,00');
 
   // En el celular nada se corre al costado.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => ficha.locator('.liq').evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
+  await expect.poll(() => ficha.locator('.liq').evaluateAll(es => Math.max(...es.map(e => e.scrollWidth - e.clientWidth)))).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

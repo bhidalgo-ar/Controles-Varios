@@ -291,7 +291,7 @@ export const FAQ = [
       'Lo que elijas queda para ese cliente en tu navegador y no le cambia nada a nadie más. «Volver a la del cliente» te deja la de todos.',
       'En «Tu revisión» respondés la categoría entera o legajo por legajo. Si respondiste uno aparte, la respuesta de la categoría no lo pisa.',
       'El color dice a cuántos les pasa: rojo si es más que el porcentaje del cliente, amarillo si es menos. No es el color del control.',
-      'Tocá un legajo y abajo se abre su cuenta. En Variación de netos vas a ver la liquidación de los dos meses.',
+      'Tocá un legajo y abajo se abre su cuenta. En Variación de netos vas a ver la liquidación de los dos meses, en Fijos o habituales, Variables y Retroactivos.',
     ],
     keywords: ['vista', 'categoría', 'cuadro resumen', 'todo junto', 'filtrar', 'ordenar', 'responder', 'legajo por legajo', 'colores'],
   },

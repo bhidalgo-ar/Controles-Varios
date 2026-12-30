@@ -256,8 +256,15 @@ export const PAQUETE_TABLAS = {
   empleados: {
     label: 'Empleados (CUIL de cada legajo; el 13 y el 14 lo usan para cruzar con el F.572 de ARCA, y el 20 cuando el archivo del banco trae CUIL y no legajo)',
     columnas: ['ID_EMPLEADO', 'CUIL'],
+    opcionales: ['APELLIDO_1', 'APELLIDO_2', 'NOMBRE'],
     extra: true,
   },
+  // Quién es cada legajo, para leer su caso (js/controls/datosDelLegajo.js): el nombre va en `empleados`.
+  convenios: { label: 'Convenios (nombres)', columnas: ['ID_CONVENIO', 'N_CONVENIO'], extra: true },
+  hist_categor: { label: 'Categoría de cada legajo, con su vigencia', columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_CATEGORIA'], extra: true },
+  categorias: { label: 'Categorías (nombres)', columnas: ['ID_CATEGORIA', 'N_CATEGORIA'], extra: true },
+  hist_puestos: { label: 'Cargo de cada legajo, con su vigencia', columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_PUESTO'], extra: true },
+  puestos: { label: 'Cargos (nombres)', columnas: ['ID_PUESTO', 'N_PUESTO'], extra: true },
   tipos_ausentismo: {
     label: 'Tipos de ausentismo (nombres; el 12 los usa para explicar lo liquidado sin novedad)',
     columnas: ['ID_TIPO_AUSENTISMO'],

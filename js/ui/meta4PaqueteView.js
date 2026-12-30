@@ -37,6 +37,7 @@ import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { presentacionesDelZip } from '../controls/siradigZip.js';
 import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas, comoLlego, avisoOtroMes } from '../parsers/meta4PaqueteParser.js';
 import { leerArchivoAxton, juntarArchivosAxton, empresasDe, REPORTES_AXTON } from '../parsers/axtonPaqueteParser.js';
+import { conDatosDelLegajo } from '../controls/datosDelLegajo.js';
 import { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton, PARAMETROS_EN_AXTON } from '../controls/axtonPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
 import { abrirZips, hayZip } from '../utils/abrirZip.js';
@@ -987,7 +988,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         if (alaVista) { avance.empieza(controlId); await dejarDibujar(); }
         let res;
         if (esperan.has(controlId)) res = { error: `Sin controlar: ${esperan.get(controlId)}.`, controlId, period: state.period };
-        else try { res = CONTROL_REGISTRY[controlId].run([], [], mapping); }
+        else try { res = conDatosDelLegajo(CONTROL_REGISTRY[controlId].run([], [], mapping), state.paquete, state.period); }
         catch { res = { roto: true, error: BROKEN_CONTROL_TEXT }; }
         if (AXTON) res = resultadoEnAxton(controlId, res, state.armado, state.period);
         res = stampTolerance(res, tol);

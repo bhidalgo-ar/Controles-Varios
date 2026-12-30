@@ -3,7 +3,7 @@
 export const GUIDE_PACKAGE_A = {
   m4p_netos: {
     crosses: {
-      sentence: 'Compara el neto y los haberes habituales de cada legajo contra el mes anterior, sin contar aguinaldo, retroactivos ni pagos fuera de lo común.',
+      sentence: 'Compara los Fijos o habituales de cada legajo contra el mes anterior.',
       a: { name: 'Neto del mes', detail: 'Todas las pagas del mes, sumadas por legajo' },
       b: { name: 'Neto del mes anterior', detail: 'Mismo legajo, aunque haya cobrado en otra empresa de la base' },
       key: 'Legajo',
@@ -25,7 +25,7 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Empezá por los anticipos descontados sin pagar: salen como probablemente reales. La observación dice cuánto se descontó de más.',
-      'En el resto, abrí el legajo: está su liquidación de los dos meses, concepto por concepto, con el que movió el neto resaltado. Abajo va lo que no se compara, como el SAC o un retroactivo.',
+      'En el resto, leé el resumen: cuánto más o menos cobró y por qué, en Fijos o habituales, Variables y Retroactivos. Si no te alcanza, abrí el legajo: está su liquidación de los dos meses, concepto por concepto.',
       'Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en Ganancias. Si es al revés, y el neto no se movió, hay un descuento o un haber que lo tapa: fijate cuál.',
       'Si el legajo no tuvo neto el mes anterior, confirmá el alta, el reingreso o la vuelta de licencia.',
     ],

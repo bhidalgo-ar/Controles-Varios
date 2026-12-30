@@ -369,7 +369,8 @@ const deM4p = (lados, importes, opts = {}) => ({
   medida: opts.medida,
   deFila(f, results) {
     if (!f.alerta || f.sinComparar || f.aviso || f.legajo === '' || f.legajo == null) return [];
-    const base = { key: String(f.legajo), id: String(f.legajo), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
+    const nombre = results?.nombres?.[f.legajo];
+    const base = { key: String(f.legajo), id: String(f.legajo), ...(nombre ? { nombre } : {}), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
     // Sin la tolerancia del cliente a propósito: a quién marcar ya lo decidió este control con la suya, y el
     // mismo par puede ser en días.
     const propios = opts.casos?.(f, results);

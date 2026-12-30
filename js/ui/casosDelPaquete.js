@@ -8,6 +8,7 @@
 
 import { fechasLlanas, motivoDe, ordenDeLado } from '../controls/enCriollo.js';
 import { casosDeFila } from '../controls/motivos.js';
+import { textoDeLegajo } from '../controls/datosDelLegajo.js';
 import { OPCIONES, claveDeCaso, etiquetaDe, respuestaDeFila, respuestaDeCategoria, conRespuestaDeCategoria, conRespuestaDeFila } from '../controls/decisiones.js';
 import { VISTAS, RESPONDO, colorPorCantidad, topeDeAmarillo, formaDeVer } from '../controls/formaDeVer.js';
 
@@ -77,7 +78,7 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
     const propias = marcada ? [...new Set(casosDeFila(id, f, results).map(claveDeCaso))] : [];
     const claves = propias.length && propias.every(k => conocidas.has(k)) ? propias : marcada && conocidas.has(String(f.legajo)) ? [String(f.legajo)] : [];
     return { f, i, marcada, categoria, que: m.que, hacer: m.hacer, propio: m.propio, conceptos, claves,
-      quien: quien(f), persona: esParametros ? '' : results.nombres?.[f.legajo] || '',
+      quien: quien(f), persona: esParametros ? '' : results.nombres?.[f.legajo] || '', datos: esParametros ? '' : textoDeLegajo(results.datosLegajo?.[f.legajo], results.period),
       peso: Math.max(0, ...pesan.map(c => Math.abs(Number(f[c.key]) || 0))) };
   }).sort((a, b) => b.peso - a.peso);
   const por = new Map();
@@ -87,6 +88,9 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
     .sort((a, b) => lugar(a.nombre) - lugar(b.nombre) || b.legajos - a.legajos);
   return { id, esParametros, cols, nombra, cuadro, texto, filas, categorias };
 }
+
+/** Al lado del número: el nombre y, abajo, el convenio, la categoría, el cargo y la antigüedad, lo que haya. */
+export const quienEsHtml = ({ persona, datos }) => (persona || datos ? ` <span>${esc(persona)}${datos ? `<small>${esc(datos)}</small>` : ''}</span>` : '');
 
 const celda = (label, t, clase = '') => `<td class="num${clase}" data-th="${esc(label)}">${esc(t || '—')}</td>`;
 
@@ -179,7 +183,7 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
       const visto = vals.map(c => P.texto(c, x.f)).join(' ');
       const propio = x.marcada ? x.propio.filter(t => !numeros(t).every(n => visto.includes(n))) : x.propio.length ? x.propio : [x.que, x.hacer].filter(Boolean);
       const de = cambio ? difs.map(c => [P.cuadro ? c.band : c.label, P.texto(c, x.f)]).filter(([, t]) => !vacio(t)).map(([l, t]) => `${esc(l)} <b>${esc(t)}</b>`).join(' · ') : '';
-      return `<tr><th scope="row"><button type="button" class="casos__legajo" data-k="${kf}" data-fila="${x.i}" aria-expanded="${abierta}"><span class="casos__num">${esc(x.quien)}</span>${x.persona ? ` <span>${esc(x.persona)}</span>` : ''}</button>${propio.length ? `<small>${esc(propio.join('. '))}</small>` : ''}</th>
+      return `<tr><th scope="row"><button type="button" class="casos__legajo" data-k="${kf}" data-fila="${x.i}" aria-expanded="${abierta}"><span class="casos__num">${esc(x.quien)}</span>${quienEsHtml(x)}</button>${propio.length ? `<small>${esc(propio.join('. '))}</small>` : ''}</th>
         ${variosConceptos ? `<td data-th="Concepto">${esc(x.conceptos.join(', ') || '—')}</td>` : ''}${conCategoria ? `<td data-th="Qué pasó">${esc(x.marcada ? x.que : x.categoria)}</td>` : ''}
         ${vals.map(c => { const t = P.texto(c, x.f); return celda(c.label, (!t || t === '—') && LADOS.has(c.key) ? 'no está' : t, ES_DIF.test(c.key) ? ' liq__dif' : ''); }).join('')}
         ${cambio ? `<td class="num" data-th="Diferencia"><span>${de || '—'}</span></td>` : ''}

@@ -6803,3 +6803,34 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Un cambio en el F.572 es un aviso.** Lo que declara un empleado cambia todos los meses y no es un error de la liquidación. Si la presentación anterior no está en los ZIP, se cuenta en las notas y no se inventa el cambio.
 - **La corrida se guarda entera al final,** aunque los controles se vayan mostrando de a uno: media corrida guardada taparía la anterior. Si hay un resultado abierto cuando termina, la app no cambia de pantalla sola.
 - **La barra cuenta controles terminados.** Adentro de un control no hay avance para mostrar.
+
+## D-230 — Un caso de Variación de netos se decide con el resumen; la cuenta es para quien quiera ver más
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille, probando con Piano 11/2026; cómo se arma el resumen, Claude. Completa D-220 y D-222.
+
+- **Por qué:** quien revisa quiere saber en un renglón por qué cobró distinto: le subieron el básico, tuvo un bono, cobró retroactivos. «Lo que se compara» y «lo que no» son palabras del control y no de quien liquida.
+- **Fijos o habituales es exactamente lo que el control compara,** y no una clasificación nueva. Variables es lo que el control ya dejaba afuera por no habitual: por eso una hora extra que se cobra todos los meses queda en Fijos o habituales. Pasarla a Variables cambiaría a quién se marca.
+- **El resumen nombra conceptos y no subtotales.** Más es que este mes suma más que el anterior; menos, al revés. Un descuento que creció va en menos, igual que en la cuenta. Los subtotales y los porcentajes quedan en la cuenta.
+- **Los aportes no se nombran** (Guille, 29/12): siguen al sueldo. Se nombran sólo si cambiaron más que la cuarta parte de lo que cambiaron los haberes, porque ahí son la causa y callarlos dejaría un «cobró menos» sin explicar.
+- **Ganancias va en su propio renglón,** con la del recibo entero: repartida entre las partes, un bono parecía bajar los Fijos.
+- **Se nombran hasta tres conceptos por parte,** los que juntos explican casi todo. No se nombran dos que se anulan al centavo, como las vacaciones y su descuento, ni la parte que pesa menos del 1 % de la que más pesa. Todo sigue en la cuenta.
+- **Los aportes y Ganancias de lo variable** se siguen pasando de una parte a la otra, como ya hacía el control. En la cuenta, los aportes van en un renglón por parte, y Ganancias se ve como está en el recibo.
+- **Todos guardan su liquidación, también los que dieron bien.** Antes sólo los que variaban.
+- **El nombre, el convenio, la categoría y el cargo** los baja `extraer_paquete.py` desde el 29/12/2026 (`empleados`, `convenios`, `categorias`, `hist_puestos`, `puestos`). Se muestra lo que valía en el mes controlado, y un código sin nombre no se muestra. Ningún control calcula con eso.
+
+## D-231 — Poco texto en pantalla (regla provisoria, a validar)
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille, mirando las capturas de Variación de netos y del paquete de Meta4. **Provisoria:** la valida él cuando la use.
+
+- **Por qué:** mucho texto en la pantalla cansa a quien revisa, y lo que importa se pierde.
+- **La regla:** se muestran conceptos e importes, no frases. La explicación va detrás del «?», al lado del nombre del control, y se abre al pasar el mouse. El texto que queda es corto y profesional.
+- **Lo que no se esconde:** un dato que falta, un error y lo que la persona tiene que hacer.
+- **Dónde está aplicada:** en «Controles», el encabezado de todos los controles y los casos de Variación de netos. Los textos de los casos de los demás controles esperan que Guille valide la regla.
+
+## D-232 — Lo que sube y lo que baja se distinguen con celeste y ocre, no con verde y rojo
+
+**Fecha:** 29/12/2026 · **Pidió y eligió:** Guille, con las dos versiones a la vista. Vale para Variación de netos.
+
+- **Por qué no verde y rojo:** en la app el verde es «dio bien» y el rojo «hay que mirarlo». Un bono nuevo en verde se leería como aprobado, y es justo lo que hay que controlar.
+- **Dónde va:** en los conceptos del resumen, en la columna Diferencia de la cuenta y en la variación del neto. El signo queda siempre, para que no dependa del color.
+- **De dónde salen:** `--sube` y `--baja` en `css/tokens.css`.

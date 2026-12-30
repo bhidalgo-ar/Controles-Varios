@@ -7,6 +7,24 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): Variación de netos dice cuánto más o menos cobró y por qué, sin abrir la cuenta — 2026-12-29
+
+Ningún legajo cambia de marcado a no marcado, ni al revés (D-230, D-231 y D-232).
+
+- **El resumen:** cada caso dice cuánto más o menos cobró y qué conceptos cambiaron, con su importe en más o en menos, de lo que más pesa a lo
+  que menos. Está al lado de «Está bien» y «Lo corrijo».
+- **Lo que sube va en celeste y lo que baja en ocre,** en el resumen, en la Diferencia de la cuenta y en la variación del neto.
+- **Los aportes no se nombran en el resumen,** porque siguen al sueldo. Aparecen sólo si cambiaron por su cuenta.
+- **La cuenta** va en Fijos o habituales, Variables, Retroactivos y Anticipos, con el porcentaje en cada renglón y en cada subtotal. Los aportes van
+  en un solo renglón por parte. Antes decía «lo que se compara» y «lo que no».
+- **Las columnas de «Controles»** muestran el neto entero de los dos meses. Antes mostraban la parte que compara el control.
+- **Menos texto:** qué compara cada control está en el «?» al lado de su nombre, que se abre al pasar el mouse. La frase que repetía los números de las
+  pestañas ya no sale.
+- **Quién es cada legajo:** el nombre y, debajo, convenio, categoría, cargo y antigüedad, en todos los controles del paquete y en el buscador. Meta4 los trae en
+  los paquetes que se bajen desde hoy; con uno anterior sale la antigüedad y la pantalla dice qué hacer. En Axton, lo que traiga el Tabulado.
+- **El ancho:** «Controles» usa toda la pantalla y, si entra, la cuenta va en dos columnas.
+- **Las corridas anteriores** muestran el resumen, sin el nombre ni los datos. Los legajos que dieron bien, sólo si se vuelven a ejecutar.
+
 ### feat(ui): los paquetes, con lo cargado al costado, los parámetros a la vista y una barra mientras corren — 2026-12-29
 
 Paquete Meta4 y Paquete de Axton (D-229). Ningún control cambia lo que marca.

@@ -6,18 +6,21 @@
 
 import { prepararCasos } from '../ui/casosDelPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
+import { periodToLabel } from '../utils/dates.js';
 import { columnasDe, contraMesAnterior } from './meta4Paquete.js';
 import { columnasFiscal, esFiscal } from './meta4PaqueteFiscal.js';
 import { claveDeCaso, nombreDeClave, tituloCorto } from './decisiones.js';
 import { difDeCaso, enCero } from './motivos.js';
 import { fechasLlanas } from './enCriollo.js';
 import { nominaDelControl } from './nomina.js';
-import { leerRecibo, fraseDeRecibo } from './reciboNetos.js';
+import { leerRecibo, resumenDeRecibo, fraseDeRecibo } from './reciboNetos.js';
 
-const pct = (v) => (v === null || v === undefined ? 'sin base' : `${v > 0 ? '+' : ''}${formatAmount(v)} %`);
-/** El neto se marca por lo que varía sin retroactivos ni conceptos no habituales, o por los haberes habituales. */
+const pct = (v) => (v === null || v === undefined ? '' : `${v > 0 ? '+' : ''}${formatAmount(v)} %`);
+/** El neto de cada mes, con el nombre del mes. Quien no cobró no tiene un neto de 0,00: no tiene. */
+const NETO = (key, mes) => (results) => ({ key, label: results[mes] ? `Neto de ${periodToLabel(results[mes])}` : 'Neto del mes anterior', num: true, csv: f => (f[key] ? formatAmount(f[key]) : '') });
+/** Cuánto varió el neto entero, que es lo que se lee en las dos columnas de al lado. El porcentaje que decide si se marca va en el resumen. */
 const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Variación', results), num: true,
-  csv: f => (f.baja ? 'egreso' : pct(f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct)) });
+  csv: f => (f.baja ? 'egreso' : pct(f.varPct)) });
 
 /**
  * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
@@ -25,7 +28,7 @@ const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Va
  * `incompleto`: a cuál de los dos totales le falta lo que no se pudo leer (`results.totalSin`); si no se dice, al segundo.
  */
 export const VER = {
-  m4p_netos: { cols: ['netoAnt', 'netoAct', VARIACION], total: true },
+  m4p_netos: { cols: [NETO('netoAnt', 'mesAnterior'), NETO('netoAct', 'period'), VARIACION], total: true },
   m4p_aportes: { bandas: ['jub', 'ley', 'os'].map(k => [`esp_${k}`, `real_${k}`, `dif_${k}`]), total: true },
   m4p_cargas_familia: { bandas: ['C', 'H'].map(k => [`esp${k}`, `comp${k}`, `dif${k}`]), total: true, incompleto: 0 },
   m4p_acreditacion: { cols: ['neto', 'acreditado', 'diferencia'], total: true },
@@ -71,7 +74,8 @@ export const GRUPOS = { caso: 'Para resolver', bien: 'Dieron bien', aviso: 'Avis
  * @param {object} o.summary
  * @param {object[]} o.items  lo que el modo revisión tiene para este control (`colaDeRevision`): manda qué hay que responder
  * @returns {{ columnas: {label:string, num:boolean}[], filas: object[], P: object|null, dudosos: number, faltan: number }}
- *   cada fila: `{ n, grupo, quien, persona, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos, cuenta }`.
+ *   cada fila: `{ n, grupo, quien, persona, datos, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos, cuenta, resumen }`.
+ *   `datos`: convenio, categoría, cargo y antigüedad, lo que haya. `resumen`: en la Variación de netos, lo que devuelve `resumenDeRecibo`.
  *   `cuenta`: la de uno que dio bien, `{ columnas, filas }`, si el control la guarda aparte (`miradas`).
  *   `faltan`: cuántas dieron bien y el control no guardó una por una. `dudosos`: cuántas miró y sólo tienen un aviso, o no se pudieron comparar.
  */
@@ -123,16 +127,18 @@ function leerPaquete(controlId, results, respondibles) {
     const bien = !x.marcada && !f.aviso && !f.sinComparar && !f.sinComprobar;
     // Lo que es de todos y no de un legajo se responde una vez, con el hallazgo general que va abajo: acá queda como aviso.
     const deTodos = x.marcada && !x.claves.length && !f.legajo && results.fueraDeLegajo?.length;
-    const fila = { grupo: x.marcada && !deTodos ? 'caso' : bien ? 'bien' : 'aviso', quien: x.quien, persona: x.persona, conceptos: x.conceptos, claves: x.claves, peso: x.peso, fila: x,
+    const fila = { grupo: x.marcada && !deTodos ? 'caso' : bien ? 'bien' : 'aviso', quien: x.quien, persona: x.persona, datos: x.datos,
+      conceptos: x.conceptos, claves: x.claves, peso: x.peso, fila: x,
       celdas: enBandas ? [0, 1, 2].map(i => sumar(f, i)) : propias.map(c => texto(c, f)),
       que: x.que, tipo: x.categoria, detalle: x.propio.join('. '), hacer: x.hacer };
     // Sin una diferencia que ordene, manda el importe de la última columna.
     const ultima = columnas[columnas.length - 1];
     if (!fila.peso && ultima?.num && ultima.label !== 'Diferencia' && !deNetos) fila.peso = Math.abs(toNum(fila.celdas[columnas.length - 1]) || 0);
     if (recibo) {
-      const sube = !f.netoAnt ? 'Sin neto el mes anterior' : (f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct) > 0 ? 'El neto subió' : 'El neto bajó';
-      Object.assign(fila, { que: '', tipo: bien ? 'Dio bien' : sube, detalle: f.baja ? 'Egreso con liquidación final' : fraseDeRecibo(f, recibo), hacer: '',
-        conceptos: recibo.movio[0] ? [recibo.movio[0].nombre] : [] });
+      const resumen = resumenDeRecibo(f, recibo), dif = recibo.neto.dif;
+      Object.assign(fila, { que: '', tipo: f.baja ? 'Egreso' : !f.netoAnt ? 'Sin neto el mes anterior' : dif > 0 ? 'Cobró más' : dif < 0 ? 'Cobró menos' : 'Cobró lo mismo', hacer: '',
+        detalle: f.baja ? 'Egreso con liquidación final' : fraseDeRecibo(f, recibo), conceptos: [...new Set(resumen.causas.flatMap(c => c.conceptos.map(x => x.nombre || c.nombre)))],
+        ...(f.baja ? {} : { resumen, dif }), peso: f.varPct === null || f.varPct === undefined ? (f.baja ? 0 : Infinity) : Math.abs(f.varPct) });
     } else if (bien) {
       const dif = ultima?.label === 'Diferencia' ? toNum(fila.celdas[columnas.length - 1]) : null;
       const dio = f.aceptado ? 'Aceptado' : dif === null ? 'Dio bien' : enCero(dif) ? 'Sin diferencia' : 'Dentro de la tolerancia';
@@ -187,8 +193,9 @@ export function totalesDelControl(controlId, results, summary, columnas, filas) 
   // En bandas, la fila marcada muestra sólo lo que difiere: el total sale de la cuenta entera.
   const cols = new Map(columnasDelPaquete(results).map(c => [c.key, c])), { bandas, cols: claves, incompleto = 1 } = VER[controlId];
   const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total${i === incompleto && results.totalSin ? ` ${results.totalSin}` : ''}`,
-    valor: suyas.reduce((s, x) => s + (bandas ? bandas.map(b => b[i]) : [claves[i]]).reduce((t, k) => t + (toNum(cols.get(k).csv(x.fila.f)) ?? 0), 0), 0) }));
-  return columnas[2] ? [...totales, { label: columnas[2].label, valor: totales[1].valor - totales[0].valor }] : totales;
+    valor: suyas.reduce((s, x) => s + (bandas ? bandas.map(b => b[i]) : [claves[i]].map(k => (typeof k === 'string' ? k : k(results).key))).reduce((t, k) => t + (toNum(cols.get(k).csv(x.fila.f)) ?? 0), 0), 0) }));
+  const valor = totales[1].valor - totales[0].valor;
+  return columnas[2] ? [...totales, { label: columnas[2].label, valor, ...(controlId === 'm4p_netos' && totales[0].valor ? { pct: pct(valor / totales[0].valor * 100) } : {}) }] : totales;
 }
 
 const llano = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();

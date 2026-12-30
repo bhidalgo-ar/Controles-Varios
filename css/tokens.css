@@ -164,6 +164,7 @@
   --error:   #E85518;  --error-bg:   rgba(232,85,24,0.10);   --error-bd:   rgba(232,85,24,0.30);   --error-tx:   #C0420F;
   --neutral: #8C837B;  --neutral-bg: rgba(140,131,123,0.12); --neutral-bd: rgba(140,131,123,0.30); --neutral-tx: #6B635C;
   --info-bg:    rgba(0,172,212,0.12);   --info-tx:    #00667F;  /* texto de la etiqueta celeste */
+  --sube: var(--info-tx);  --baja: var(--warn-tx);  /* un importe que cambió de un mes a otro: no dice si está bien (D-232) */
   --error-badge-tx: #B23B0C;  /* el rojo del texto de una etiqueta: --error-tx da 4,3 sobre su fondo en claro */
 
   --sh-tool: 0 6px 24px rgba(30,58,95,0.09);
