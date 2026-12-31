@@ -12,7 +12,7 @@
 Sale de probarla con una muestra de 24 clientes (D-247).
 
 - **Clientes sólo de Axton:** cada novedad se comprueba contra la planilla del cliente. Todavía no contra lo cargado en Axton, y se avisa.
-- **Avisos nuevos:** un número sin persona, la misma novedad dos veces, un legajo con dos nombres y una columna con #REF!.
+- **Avisos nuevos:** una novedad que cita la celda de otro legajo, un número sin persona, la misma novedad dos veces, un legajo con dos nombres y una columna con #REF!.
 - **Menos avisos de más:** a una fila sin concepto le corresponde uno solo, y el código del concepto en el título no cuenta como dato.
 - **Porcentajes:** 22,5 % ya no pasa por 22 %.
 

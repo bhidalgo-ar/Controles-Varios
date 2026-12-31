@@ -1848,7 +1848,7 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 
 Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Igual se comprueba contra su celda, así no sale además como dato sin pasar (D-247). Si falta una columna, el archivo no se lee y dice cuál.
 
-**Lo que se avisa desde D-247:** un número sin persona en una columna de novedades (el pie que suma la columna no cuenta), la misma novedad dos veces, un legajo con dos nombres y una celda con #REF!. «Celdas de personas sin usar» acepta un rango, `D14:D20`. Un dato menor que 1 se compara con más decimales: 22,5 % no es 22 %.
+**Lo que se avisa desde D-247:** una novedad que cita la celda de otro legajo, un número sin persona en una columna de novedades (el pie que suma la columna no cuenta), la misma novedad dos veces, un legajo con dos nombres y una celda con #REF!. «Celdas de personas sin usar» acepta un rango, `D14:D20`. Un dato menor que 1 se compara con más decimales: 22,5 % no es 22 %.
 
 **Cambios de ficha (D-241).** `js/controls/cambiosDeFicha.js`; tests en `tests/cambiosDeFicha.test.js` y `tests/planillaEstandar.test.js`. El nombre de la novedad dice de qué dato habla: puesto o cargo (`hist_puestos`, `puestos`), categoría (`hist_categor`, `categorias`) o convenio (`hist_convenios`, `convenios`).
 

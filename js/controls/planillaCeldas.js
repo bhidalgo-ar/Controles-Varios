@@ -103,7 +103,7 @@ export function textoConDato(v) {
 /** ¿Hay algo escrito que no sea «nada»? Para la fila de una persona en una columna de novedades ('quitar' también es un pedido). */
 export function textoConAlgo(v) {
   const t = txtDato(v);
-  return !!t && numero(v) === null && !NADA.test(t.replace(/[.,\s]+$|\s/g, '')) && !NADA.test(t.replace(/[.,\s]+$/, '')) && !soloCeros(t) && !FECHA.test(t) && !FECHA_CON_MES.test(t);
+  return !!t && numero(v) === null && !NADA.test(t.replace(/[.,\s]+$|\s/g, '')) && !NADA.test(t.replace(/[.,\s]+$/, '')) && (t[0] === '#' || !soloCeros(t)) && !FECHA.test(t) && !FECHA_CON_MES.test(t);
 }
 /**
  * ¿La celda dice ese número?

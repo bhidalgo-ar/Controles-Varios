@@ -6991,9 +6991,11 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 
 **Fecha:** 31/12/2026 · **Pidió:** Guille («que vaya probando si funciona crear las novedades standard usando una muestra de lo que envía cada cliente [...] que vaya corrigiendo»). Se armaron 49 planillas de 24 clientes, de 10, 11 y 12/2026.
 
-- **Un cliente que está sólo en Axton también se comprueba.** Con lo de Meta4 vacío y lo de Axton completo, la fila se compara contra la celda del cliente y un aviso dice que no se comparó contra lo cargado. Antes se descartaban todas. Si lo de Meta4 dice `[FALTA]`, sigue siendo una falta, aunque esté lo de Axton.
+- **Un cliente que está sólo en Axton también se comprueba.** Con lo de Meta4 vacío y lo de Axton completo, la fila se compara contra la celda del cliente y un aviso dice que no se comparó contra lo cargado. Antes se descartaban todas. Sigue siendo una falta si lo de Meta4 dice `[FALTA]`, o si Control de origen manda esa columna a un concepto de Meta4.
 - **Una falta da un aviso, no tres.** La fila sin concepto, legajo o fecha se comprueba igual contra su celda: así no sale además como dato sin pasar y columna sin explicar.
 - **El código del concepto en la fila de los títulos no es un dato.** Varias planillas traen 1050 o 2519 como título.
 - **Lo que se perdía sin aviso:** un número sin persona en una columna de novedades, la misma novedad dos veces, un legajo con dos nombres y una columna con #REF!. Son avisos para mirar, no errores. Un #N/A no se marca fuera de la fila de una persona: es una búsqueda que no encontró nada.
+- **El pie que suma la columna no se marca, y calla sólo lo que suma.** Una fila con un nombre escrito nunca es un pie, aunque su número sea justo la suma: puede ser un alta sin legajo.
+- **La celda de otro legajo se avisa.** Dos filas cruzadas daban «comprobado», porque sólo se miraba el número. No se avisa si el legajo está en otra parte de la misma fila (una tabla al costado, una nota).
 - **Por debajo de 1 se compara con más decimales.** 22,5 % se daba por bueno contra 22 %.
 - **Conocido:** lo que viene en PDF o en una imagen sigue afuera. Contra lo cargado en Axton no se compara todavía.

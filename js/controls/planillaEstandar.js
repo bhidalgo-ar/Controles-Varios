@@ -18,7 +18,7 @@
 //
 // Los encabezados se buscan por su texto, no por su posición. Si falta uno, no se lee.
 
-import { NoReconozco, plural, normTxt, vacia, corto, texto, numero, codigo, claveLegajo, fechaCelda, esFecha, letra, cel, celdaRef, col, textoConDato, textoConAlgo, diceNumero, hojasDe, grilla, base1904De } from './planillaCeldas.js';
+import { NoReconozco, plural, normTxt, vacia, corto, texto, numero, codigo, claveLegajo, sinCeros, fechaCelda, esFecha, letra, cel, celdaRef, col, textoConDato, textoConAlgo, diceNumero, hojasDe, grilla, base1904De } from './planillaCeldas.js';
 
 export const NOMBRE_ESTANDAR = 'Planilla estándar de novedades';
 
@@ -77,14 +77,14 @@ function filasDe(wb, patron, nombre, columnas, opcionales = {}) {
 
 /**
  * Lee la planilla estándar.
- * @returns {{ filas: object[], sueltas: object[], soloAxton: number, columnas: Map<string, object>, cubiertos: Set<number>, cubiertosAus: Set<number>, raras: [number, string][], sinUsar: Map<string, [string, string]> }}
+ * @returns {{ filas: object[], sueltas: object[], soloAxton: object[], columnas: Map<string, object>, cubiertos: Set<number>, cubiertosAus: Set<number>, raras: [number, string][], sinUsar: Map<string, [string, string]> }}
  *   filas: una por novedad, con `destino` (novedad, sueldo, calculado, ficha); sueltas: las que no se pueden comparar contra Meta4 (les falta algo, o
- *   van sólo en Axton) e igual se comprueban contra su celda; soloAxton: cuántas son de Axton; columnas: lo que dice Control de origen, por 'archivo|hoja|columna' (sin archivo, '|hoja|columna');
+ *   van sólo en Axton) e igual se comprueban contra su celda; soloAxton: las de Axton; columnas: lo que dice Control de origen, por 'archivo|hoja|columna' (sin archivo, '|hoja|columna');
  *   sinUsar: los archivos que Control de origen dice que no se usan, con el motivo.
  */
 export function leerEstandar(wb) {
   const filas = [], sueltas = [], raras = [], cubiertos = new Set(), cubiertosAus = new Set();
-  let soloAxton = 0;
+  let soloAxton = [];
   const cubre = (concepto, ausencia) => { cubiertos.add(concepto); if (ausencia) cubiertosAus.add(concepto); };
   for (const r of filasDe(wb, '^novedades$', 'Novedades', COLUMNAS.novedades, SIN_OBLIGACION)) {
     const mal = (que) => raras.push([r.fila, que]);
@@ -94,7 +94,7 @@ export function leerEstandar(wb) {
     const x = {
       legajo, destino, nombre: normTxt(r.nombre), conceptoAx: texto(r.conceptoAx).trim(), novedad: corto(r.novedad, 60), dato: numero(r.dato), unidad: corto(r.unidad, 40), detalle: corto(r.detalle, 120), fila: r.fila,
       hoja: texto(r.hoja).trim(), archivo: texto(r.archivo).trim(), celda: ref[0].toUpperCase(), ids: [legajo, r.empleado, r.nombre].filter(v => !vacia(v)).map(v => normTxt(claveLegajo(v) ?? v)),
-      concepto: codigo(r.concepto), valor: numero(r.valor), desde: null, hasta: null, ausencia: ES_AUSENCIA.test(normTxt(r.novedad)),
+      concepto: codigo(r.concepto), valor: numero(r.valor), valorAx: numero(r.valorAx), desde: null, hasta: null, ausencia: ES_AUSENCIA.test(normTxt(r.novedad)),
     };
     if (legajo === null) { mal('el legajo'); sueltas.push(x); continue; }
     const fechaMal = ['desde', 'hasta'].find(k => !vacia(r[k]) && (x[k] = fechaCelda(r[k])) === null);
@@ -104,8 +104,8 @@ export function leerEstandar(wb) {
         : destino !== 'novedad' && x.desde === null ? 'desde cuándo' : null;
       if (falta) {
         // Un cliente que está sólo en Axton: lo de Meta4 va vacío y lo de Axton, completo. Una licencia puede traer las fechas y no la cantidad.
-        const deAxton = vacia(r.concepto) && vacia(r.valor) && !vacia(r.conceptoAx) && !/^\[falta/i.test(x.conceptoAx) && numero(r.valorAx) !== null;
-        if (deAxton && (x.dato !== null || (x.desde && x.hasta))) soloAxton++; else mal(falta);
+        const deAxton = vacia(r.concepto) && vacia(r.valor) && !vacia(r.conceptoAx) && !/^\[falta/i.test(x.conceptoAx) && x.valorAx !== null && (destino === 'novedad' || x.desde !== null);
+        if (deAxton && (x.dato !== null || (x.desde && x.hasta))) soloAxton.push(x); else mal(falta);
         sueltas.push(x);
         continue;
       }
@@ -119,10 +119,14 @@ export function leerEstandar(wb) {
     if (vacia(r.hoja) || vacia(r.columna)) continue;
     const concepto = codigo(r.concepto);
     columnas.set(`${nombreDe(r.archivo)}|${normTxt(r.hoja)}|${texto(r.columna).trim().toUpperCase()}`, {
-      archivo: texto(r.archivo).trim(), hoja: texto(r.hoja).trim(), titulo: normTxt(r.titulo), motivo: texto(r.motivo).trim(), ficha: concepto === null ? texto(r.novedad).trim() : '', celdas: celdasDe(r.celdas),
+      archivo: texto(r.archivo).trim(), hoja: texto(r.hoja).trim(), titulo: normTxt(r.titulo), motivo: texto(r.motivo).trim(), concepto, ficha: concepto === null ? texto(r.novedad).trim() : '', celdas: celdasDe(r.celdas),
     });
     if (concepto !== null && !filas.some(f => f.concepto === concepto && f.destino !== 'novedad')) cubre(concepto, ES_AUSENCIA.test(normTxt(r.novedad)));
   }
+  // Si Control de origen manda esa columna a un concepto de Meta4, lo que está vacío es un olvido.
+  const deMeta4 = (x) => { const c = `|${normTxt(x.hoja)}|${celdaRef(x.celda)[1].toUpperCase()}`; return (columnas.get(nombreDe(x.archivo) + c) ?? columnas.get(c))?.concepto; };
+  for (const x of soloAxton.filter(deMeta4)) raras.push([x.fila, 'el concepto de Meta4']);
+  soloAxton = soloAxton.filter(x => !deMeta4(x));
   return { filas, sueltas, soloAxton, columnas, cubiertos, cubiertosAus, raras, sinUsar };
 }
 
@@ -146,16 +150,17 @@ function filaDeTitulos(g, tituloDe, sinNovedades) {
  * La planilla estándar contra la del cliente, celda por celda.
  * @param {object} est - lo que devuelve `leerEstandar`
  * @param {{ nombre: string, wb: object }[]} originales - las planillas del cliente
- * @returns {{ comprobadas: number, distintas: any[][], enTexto: any[][], sinPasar: any[][], sinPersona: any[][], repetidas: any[][], nombres: any[][], sinExplicar: any[][], declaradas: string[], faltan: any[][],
+ * @returns {{ comprobadas: number, distintas: any[][], enTexto: any[][], sinPasar: any[][], sinPersona: any[][], repetidas: any[][], nombres: any[][], otraPersona: any[][], sinExplicar: any[][], declaradas: string[], faltan: any[][],
  *   sinArchivo: any[][], sinUsar: { nombre: string, motivo: string }[], archivoDe: Map<object, string> }}
  *   distintas: el dato no es el de la celda; enTexto: el dato salió de una frase y lo confirma una persona;
  *   sinPasar: dato de una persona en una columna de novedades que nadie pasó; sinExplicar: columna con datos que Control de origen no explica;
  *   sinPersona: número suelto en una columna de novedades, en una fila sin persona; repetidas: la misma novedad dos veces; nombres: un legajo con dos personas;
+ *   otraPersona: la celda que cita está en la fila de otro legajo;
  *   declaradas: las que Control de origen dice que no van; faltan: archivos que la estándar cita y no se subieron;
  *   sinArchivo: pestañas que están en varios archivos y la estándar no dice de cuál; sinUsar: los que Control de origen dice que no se usan.
  */
 export function contraElOriginal(est, originales) {
-  const out = { comprobadas: 0, distintas: [], enTexto: [], sinPasar: [], sinPersona: [], repetidas: [], nombres: [], sinExplicar: [], declaradas: [], faltan: [], sinArchivo: [], sinUsar: [], archivoDe: new Map() };
+  const out = { comprobadas: 0, distintas: [], enTexto: [], sinPasar: [], sinPersona: [], repetidas: [], nombres: [], otraPersona: [], sinExplicar: [], declaradas: [], faltan: [], sinArchivo: [], sinUsar: [], archivoDe: new Map() };
   const subidos = originales.map(o => ({ ...o, clave: claveArchivo(o.nombre) }));
   const filas = [...est.filas, ...est.sueltas];
   const citas = [...filas, ...est.columnas.values()];
@@ -219,14 +224,24 @@ export function contraElOriginal(est, originales) {
     const conLegajo = (fila) => quien !== null && claveLegajo(fila[quien]) !== null;
     const esDato = (fila, i, v) => !esDeTitulos[i] && !(esTotal(fila) && !conLegajo(fila) && SOLO_IMPORTE.test(normTxt(v)))
       && (i > titulos || conLegajo(fila) || fila.filter(x => !vacia(x)).length === 1 || /^[\d.,]+ ?\$/.test(normTxt(v)));
-    // Un pie sin la palabra «Total»: en la fila, sin persona, hay un número que es la suma de su columna.
+    for (const x of suyas) {
+      const fila = h.g[+celdaRef(x.celda)[2] - 1] || [], suyo = quien === null ? null : claveLegajo(fila[quien]);
+      // Una tabla al costado o una nota que lo nombra trae su propio legajo en la misma fila.
+      const suya = () => fila.some(v => x.ids.includes(normTxt(claveLegajo(v) ?? v)) || (typeof v === 'string' && (v.match(/\d+/g) || []).some(n => x.ids.includes(sinCeros(n)))));
+      if (suyo !== null && x.legajo !== null && !suya()) out.otraPersona.push([x.fila, x.legajo, h.rotulo, x.celda, suyo]);
+    }
+    // Un pie sin la palabra «Total»: una fila sin nada escrito donde un número es la suma de su columna. Se calla sólo lo que suma.
     const pie = new Set();
     for (let k = 0; k < ancho; k++) {
       let suma = 0, n = 0;
       h.g.forEach((fila, i) => {
         const v = i > titulos && !esFecha(fila[k]) ? numero(fila[k]) : null;
         if (!v) return;
-        if (n > 1 && !esPersona(fila) && Math.abs(v - suma) <= UN_CENTAVO) { pie.add(i); return; }
+        if (n && !esPersona(fila) && !fila.some(x => typeof x === 'string' && !vacia(x) && numero(x) === null) && Math.abs(v - suma) <= UN_CENTAVO) {
+          pie.add(`${k}|${i}`);
+          if (n > 1) pie.add(i);
+          return;
+        }
         suma += v; n++;
       });
     }
@@ -234,12 +249,12 @@ export function contraElOriginal(est, originales) {
       const c = letra(k + 1), dicho = dichoDe(c), libres = [], sueltos = [];
       let datos = 0;
       h.g.forEach((fila, i) => {
-        const v = fila[k], esNumero = !esFecha(v) && !!numero(v) && i !== titulos, enTexto = !esNumero && !vacia(v) && esDato(fila, i, v);
+        const v = fila[k], esNumero = !esFecha(v) && !!numero(v) && (i !== titulos || conLegajo(fila)), enTexto = !esNumero && !vacia(v) && esDato(fila, i, v);
         if (esNumero || (enTexto && textoConDato(v))) datos++;
         const persona = esPersona(fila);
         if (!conNovedad.has(c) || usadas.get(h).has(`${c}${i + 1}`)) return;
         if (esNumero ? persona : enTexto && (textoConDato(v) || (persona && textoConAlgo(v)))) libres.push([i + 1, v]);
-        else if (esNumero && i > titulos && !pie.has(i) && !fila.some(x => /\btotal(es)?\b/.test(normTxt(x)))) sueltos.push([i + 1, v]);
+        else if (esNumero && i > titulos && !(pie.has(i) && pie.has(`${k}|${i}`)) && numero(v) !== dicho?.concepto && !fila.some(x => /\btotal(es)?\b/.test(normTxt(x)))) sueltos.push([i + 1, v]);
       });
       if (conNovedad.has(c)) {
         for (const [n, v] of libres) {
@@ -270,9 +285,10 @@ export function avisosDeEstandar(est, control, nombre) {
     aviso('filas', 'Filas de la planilla estándar sin leer', 'Completá lo que falta y volvé a subirla.', ['Hoja', 'Fila', 'Falta'], est.raras.map(([f, q]) => ['Novedades', f, q]),
       `${nombre}: ${plural(est.raras.length, 'fila no se pudo', 'filas no se pudieron')} leer (${est.raras.slice(0, 10).map(([f, q]) => `fila ${f}, ${q}`).join('; ')}). Esas novedades no se compararon.`);
   }
-  if (est.soloAxton) {
-    xs.push({ clave: `planilla-${nombre}-solo-axton`, titulo: 'Novedades que van sólo en Axton', hacer: 'Comparalas contra lo cargado en Axton.',
-      texto: `${nombre}: ${plural(est.soloAxton, 'novedad va', 'novedades van')} sólo en Axton. Se comprobaron contra la planilla del cliente, no contra lo cargado.` });
+  if (est.soloAxton.length) {
+    aviso('solo-axton', 'Novedades que van sólo en Axton', 'Comparalas contra lo cargado en Axton.', ['Fila', 'Legajo', 'Novedad', 'Dice el cliente', 'Concepto Axton', 'Valor para Axton'],
+      est.soloAxton.map(x => [x.fila, x.legajo, x.novedad, x.dato, x.conceptoAx, x.valorAx]),
+      `${nombre}: ${plural(est.soloAxton.length, 'novedad va', 'novedades van')} sólo en Axton. Se comprobaron contra la planilla del cliente, no contra lo cargado.`);
   }
   if (!control) {
     xs.push({ clave: `planilla-${nombre}-sin-original`, titulo: 'La planilla estándar no se comprobó', hacer: 'Subí también la planilla que mandó el cliente.',
@@ -298,6 +314,10 @@ export function avisosDeEstandar(est, control, nombre) {
   if (control.distintas.length) {
     aviso('distintas', 'La planilla estándar no dice lo mismo que la del cliente', 'Corregí la estándar y volvé a subirla.', ['Hoja', 'Celda', 'Fila de la estándar', 'Dice la estándar', 'Dice el cliente'], control.distintas,
       `${nombre}: ${plural(control.distintas.length, 'dato no es', 'datos no son')} el de la celda que cita: ${control.distintas.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
+  }
+  if (control.otraPersona.length) {
+    aviso('otra-persona', 'La celda que cita es de otro legajo', 'Fijate de quién es la novedad y corregí la estándar.', ['Fila de la estándar', 'Legajo', 'Hoja', 'Celda', 'Legajo de esa fila'], control.otraPersona,
+      `${nombre}: ${plural(control.otraPersona.length, 'novedad cita', 'novedades citan')} la celda de otro legajo: ${control.otraPersona.slice(0, 10).map(x => `${x[2]}!${x[3]}`).join(', ')}.`);
   }
   if (control.sinPasar.length) {
     aviso('sin-pasar', 'Novedades del cliente que no están en la planilla estándar', 'Agregalas a la estándar y volvé a subirla.', ['Hoja', 'Celda', 'Dice el cliente'], control.sinPasar,
