@@ -293,6 +293,11 @@ const estadoConZip = (id, tablas, zips, period = '2026-11') => evaluarNecesidade
 
   const z = readSiradigZip(zipF572([f572(1), f572(2, { b: true }), { nombre: 'leeme.txt', xml: 'hola' }, { nombre: 'roto.xml', xml: '<otra/>' }]).bytes);
   assert('ZIP: lee los XML, saltea lo que no es XML y dice cuál no pudo leer', z.files === 3 && z.presentations.length === 2 && z.errors.length === 1 && z.errors[0].includes('roto.xml'), z);
+  {
+    const bytes = zipF572([f572(1)], { bajada: '2026-11-20' }).bytes, Real = Date;
+    globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [2026, 11, 31, 12])); } };
+    try { assert('ZIP: la fecha de bajada no cambia si se lee un día 31', readSiradigZip(bytes).downloadDate === '2026-11-20'); } finally { globalThis.Date = Real; }
+  }
   assert('ZIP: la fecha de bajada es la fecha interna de los archivos', z.downloadDate === '2026-11-20' && z.presentations.every(x => x.zipDate === '2026-11-20'), z.downloadDate);
   let error = '';
   try { readSiradigZip(new TextEncoder().encode('esto no es un zip')); } catch (err) { error = err.message; }

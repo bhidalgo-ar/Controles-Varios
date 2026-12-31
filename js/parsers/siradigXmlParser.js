@@ -176,10 +176,23 @@ export function presentationFromXml(text, fileName = null) {
   return p;
 }
 
-/** Fecha 'AAAA-MM-DD' de la hora local de un Date (la fecha interna de un ZIP es hora de pared, no UTC). */
-function localDay(d) {
-  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
-  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/**
+ * Las fechas internas ('AAAA-MM-DD') de los XML de un ZIP, leídas del encabezado de cada uno. No se usa la que arma SheetJS: parte de la fecha de hoy, y si
+ * hoy es 29, 30 o 31 y el mes del archivo es más corto, la corre al mes siguiente.
+ */
+function fechasDelZip(data) {
+  const v = new DataView(data.buffer, data.byteOffset, data.byteLength), out = [];
+  let fin = data.length - 22;
+  while (fin >= 0 && v.getUint32(fin, true) !== 0x06054B50) fin--;
+  if (fin < 0) return out;
+  for (let p = v.getUint32(fin + 16, true); p + 46 <= fin && v.getUint32(p, true) === 0x02014B50;) {
+    const f = v.getUint16(v.getUint32(p + 42, true) + 12, true), largo = v.getUint16(p + 28, true), dia = f & 31, mes = (f >> 5) & 15;
+    if (dia && mes && /\.xml$/i.test(new TextDecoder().decode(data.subarray(p + 46, p + 46 + largo)))) {
+      out.push(`${(f >> 9) + 1980}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`);
+    }
+    p += 46 + largo + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
 }
 
 /**
@@ -202,7 +215,7 @@ export function readSiradigZip(bytes, XLSXlib = globalThis.XLSX) {
   }
   const cfb = CFB.read(data, { type: 'array' });
   const decoder = new TextDecoder('utf-8');
-  const presentations = [], dates = [], errors = [];
+  const presentations = [], errors = [];
   let files = 0;
   cfb.FileIndex.forEach((fi, i) => {
     const path = String(cfb.FullPaths[i] || '');
@@ -210,13 +223,11 @@ export function readSiradigZip(bytes, XLSXlib = globalThis.XLSX) {
     files += 1;
     const name = path.split('/').pop();
     const content = fi.content instanceof Uint8Array ? fi.content : Uint8Array.from(fi.content || []);
-    if (fi.mt) dates.push(fi.mt instanceof Date ? fi.mt : new Date(fi.mt));
     const p = presentationFromXml(decoder.decode(content), name);
     if (p && p.cuil) presentations.push(p);
     else errors.push(`${name}: no es una presentación del F.572 o no trae el CUIL del empleado`);
   });
-  const valid = dates.filter(d => !Number.isNaN(d.getTime()));
-  const downloadDate = valid.length ? localDay(valid.reduce((a, b) => (a > b ? a : b))) : null;
+  const downloadDate = fechasDelZip(data).sort().pop() ?? null;
   for (const p of presentations) p.zipDate = downloadDate;
   return { presentations, files, downloadDate, errors };
 }

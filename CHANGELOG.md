@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ganancias): la fecha del ZIP del F.572 se leía mal los días 29, 30 y 31 — 2026-12-31
+
+Un ZIP bajado el 20/11 y leído un 31 figuraba como bajado el 20/12, y la app no avisaba que era anterior a la importación. La fecha ahora sale del ZIP.
+
+### feat(paquete-meta4): la planilla estándar sirve para clientes sólo de Axton y avisa lo que se escapaba — 2026-12-31
+
+Sale de probarla con una muestra de 24 clientes (D-247).
+
+- **Clientes sólo de Axton:** cada novedad se comprueba contra la planilla del cliente. Todavía no contra lo cargado en Axton, y se avisa.
+- **Avisos nuevos:** una novedad que cita la celda de otro legajo, un número sin persona, la misma novedad dos veces, un legajo con dos nombres y una columna con #REF!.
+- **Menos avisos de más:** a una fila sin concepto le corresponde uno solo, y el código del concepto en el título no cuenta como dato.
+- **Porcentajes:** 22,5 % ya no pasa por 22 %.
+
 ### fix(ganancias): quien ya tiene la baja cargada no sale como «sin baja» — 2026-12-30
 
 - **«Ganancias: contra los meses anteriores» toma la baja de la ficha** (D-246). Antes miraba sólo la que quedó en la última liquidación, y si se

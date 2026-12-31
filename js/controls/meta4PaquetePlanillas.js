@@ -901,7 +901,7 @@ function sumarEstandar(plan, estandar, originales, res, periodo) {
     const control = originales.length ? contraElOriginal(est, originales) : null;
     plan.avisos.push(...avisosDeEstandar(est, control, nombre));
     for (const x of control?.sinUsar || []) sinUsar.add(x.nombre);
-    if (control) plan.comprobado = [(plan.comprobado?.[0] || 0) + control.comprobadas, (plan.comprobado?.[1] || 0) + est.filas.length];
+    if (control) plan.comprobado = [(plan.comprobado?.[0] || 0) + control.comprobadas, (plan.comprobado?.[1] || 0) + est.filas.length + est.sueltas.length];
     const nArchivo = plan.archivos.length;
     for (const novedad of [...est.columnas.values()].map(c => c.ficha)) if (campoDe(novedad)) plan.fichasCubiertas.add(campoDe(novedad).k);
     for (const x of est.filas) {
@@ -926,7 +926,7 @@ function sumarEstandar(plan, estandar, originales, res, periodo) {
     plan.archivos.push({ nombre, formato: NOMBRE_ESTANDAR, ...versionDe(nombre, arch), versiones: res.valor('versiones') });
     const notaMes = notaDelMes([mesPlanilla({ donde: 'nombre_archivo' }, nombre, null, null)], periodo, nombre, aviso);
     plan.notas.push(`${nombre} (${NOMBRE_ESTANDAR}): ${plural(est.filas.length, 'fila', 'filas')}${control
-      ? `; comprobada contra ${originales.map(o => o.nombre).filter(n => !sinUsar.has(n)).join(' y ')}: ${control.comprobadas} de ${est.filas.length} datos son los de la celda que citan`
+      ? `; comprobada contra ${originales.map(o => o.nombre).filter(n => !sinUsar.has(n)).join(' y ')}: ${control.comprobadas} de ${est.filas.length + est.sueltas.length} datos son los de la celda que citan`
         + `${control.declaradas.length ? `; no van a Meta4, según Control de origen: ${lista(control.declaradas, 20)}` : ''}`
       : '; sin comprobar contra la planilla del cliente'}${notaMes}.`);
   }
