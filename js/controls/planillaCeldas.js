@@ -86,6 +86,8 @@ const SI_Y_ALGO = /^si ?[,;:.(-]/;
 const NADA = /^(no|n[/.]?a|no (aplica|corresponde)|nada|ningun[oa]?|sin novedad(es)?|[$-]*)$/;
 const LETRAS = { un: 1, una: 1, medio: 0.5, media: 0.5, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 const EN_LETRAS = /\b(una?|medi[oa]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) (?:dias?|horas?|hs|jornadas?|semanas?|quincenas?|mes(?:es)?|sueldos?|feriados?|guardias?)\b/g;
+/** Una fórmula que perdió su celda: ahí había un dato. Un #N/A no cuenta: es una búsqueda que no encontró nada. */
+const ERROR_EXCEL = /^#¡?ref!$/;
 const CUIL = /^\d\d-\d{7,8}-\d$/;
 const FECHA = /^(\d{1,2}[/.-]\d{1,2}[/.-](\d{2}|\d{4})|(19|20)\d\d[/.-](0?[1-9]|1[0-2])([/.-]\d{1,2})?|\d{1,2}[/-]20\d\d)( \d{1,2}:\d\d(:\d\d)?)?$/;
 const FECHA_CON_MES = new RegExp(`^((novedades|periodo|liquidacion|mes)( de)?:? )?((0?[1-9]|[12]\\d|3[01])( de |[ ./-]))?(${MESES_RE})\\.?(( de |[ ./-]*)(20)?[2-3]\\d)?$`);
@@ -94,6 +96,7 @@ const soloCeros = (t) => /\d/.test(t) && !/[1-9]/.test(t);
 export function textoConDato(v) {
   const t = txtDato(v);
   if (!t || numero(v) !== null) return false;
+  if (ERROR_EXCEL.test(t)) return true;
   if (MARCA.test(t) || SI_Y_ALGO.test(t) || t.search(EN_LETRAS) >= 0) return true;
   return /[1-9½¼¾]/.test(t) && !FECHA.test(t) && !FECHA_CON_MES.test(t) && !CUIL.test(t);
 }
@@ -105,9 +108,10 @@ export function textoConAlgo(v) {
 /**
  * ¿La celda dice ese número?
  * 'igual': es el número, solo o con su unidad ('16 hs', '$ 500'), una marca que vale 1, o '1$500' (cantidad 1 e importe, como lo pide Axton).
+ * Por debajo de 1 (22,5 % es 0,225) se compara con más decimales. Un texto con una sola fecha ('Examen 18/11') puede ser 1 día.
  * 'revisar': el número está, pero en una frase, con otro signo, en otra moneda o con dos lecturas posibles: lo confirma una persona. null: no está.
  */
-export function diceNumero(v, dato, tol = 0.01) {
+export function diceNumero(v, dato, tol = Math.abs(dato) < 1 ? 0.0005 : 0.01) {
   const es = (n) => n !== null && Math.abs(n - dato) <= tol;
   if (typeof v !== 'string' && v !== true) return es(numero(v)) ? 'igual' : null;
   const t = txtDato(v);
@@ -118,7 +122,8 @@ export function diceNumero(v, dato, tol = 0.01) {
   if (par && lecturas(par[1]).length === 1 && es(lecturas(par[1])[0])) return 'igual';
   const juntos = t.replace(/(\d) (?=\d{3}(?!\d))/g, '$1');
   const hay = [t, juntos].some(x => (x.match(/(?:(?<!\d)[.,])?\d+(?:[.,]\d+)*/g) || []).some(m => lecturas(m).some(n => Math.abs(n - Math.abs(dato)) <= tol)));
-  return hay || [...t.matchAll(EN_LETRAS)].some(m => LETRAS[m[1]] === Math.abs(dato)) ? 'revisar' : null;
+  const fechas = t.match(/(?<!\d)\d{1,2}\/\d{1,2}(\/\d{2,4})?(?!\d)/g) || [];
+  return hay || (dato === 1 && fechas.length === 1) || [...t.matchAll(EN_LETRAS)].some(m => LETRAS[m[1]] === Math.abs(dato)) ? 'revisar' : null;
 }
 /** Número entero positivo de una celda (un código de concepto), o null. */
 export function codigo(v) {

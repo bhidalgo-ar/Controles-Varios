@@ -1831,7 +1831,7 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 | Archivo de origen | Opcional. Obligatorio en la práctica con más de una planilla del cliente: si la pestaña se repite y falta, se avisa (D-243). |
 | Dónde va en Meta4 | «Novedad» (se carga), «Sueldo» (fase de alta), «Lo calcula Meta4» (retroactivo) o «Ficha» (no se paga: va contra la ficha del legajo, abajo). |
 | Concepto Meta4 · Valor para Meta4 | El concepto es un número; el valor, ya con la cuenta de carga. |
-| Concepto Axton · Valor para Axton | La app no las lee todavía. |
+| Concepto Axton · Valor para Axton | Con lo de Meta4 vacío, la novedad va sólo en Axton: se comprueba contra la celda del cliente y no contra lo cargado (D-247). |
 
 **Control de origen**, una fila por columna del cliente que tenga números: Pestaña, Columna, Título, Novedad, Concepto Meta4, Números, Usados, Qué es lo que no se usó y Celdas de personas sin usar. Esta última nombra, una por una, las celdas en la fila de una persona que no son una novedad. También lleva «Archivo de origen».
 
@@ -1846,7 +1846,9 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 
 **Varias planillas del cliente (D-243).** Cada dato se comprueba contra su archivo, por nombre. La extensión y el «(1)» del navegador no importan, salvo que haya otro archivo con el que confundirlo. Un archivo que no se usa va en Control de origen con «Archivo de origen» y «Qué es lo que no se usó», sin pestaña ni columna: no se controla y sale en un aviso. Un archivo citado y no subido, también.
 
-Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Si falta una columna, el archivo no se lee y dice cuál.
+Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Igual se comprueba contra su celda, así no sale además como dato sin pasar (D-247). Si falta una columna, el archivo no se lee y dice cuál.
+
+**Lo que se avisa desde D-247:** un número sin persona en una columna de novedades (el pie que suma la columna no cuenta), la misma novedad dos veces, un legajo con dos nombres y una celda con #REF!. «Celdas de personas sin usar» acepta un rango, `D14:D20`. Un dato menor que 1 se compara con más decimales: 22,5 % no es 22 %.
 
 **Cambios de ficha (D-241).** `js/controls/cambiosDeFicha.js`; tests en `tests/cambiosDeFicha.test.js` y `tests/planillaEstandar.test.js`. El nombre de la novedad dice de qué dato habla: puesto o cargo (`hist_puestos`, `puestos`), categoría (`hist_categor`, `categorias`) o convenio (`hist_convenios`, `convenios`).
 

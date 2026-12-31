@@ -6986,3 +6986,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Por qué pasaba.** Cada liquidación guarda la fecha de baja que había al liquidar. Si la última se hizo antes de cargarla, queda vacía para siempre.
 - **Manda la ficha** (`fases_alta`); sin ella, la de la liquidación. Con un reingreso vale el último ingreso: si no tiene baja, se nombra.
 - **Con el paquete real cambia sólo ese aviso:** los demás controles y los legajos marcados dan igual.
+
+## D-247 — La planilla estándar, probada con una muestra de cada cliente
+
+**Fecha:** 31/12/2026 · **Pidió:** Guille («que vaya probando si funciona crear las novedades standard usando una muestra de lo que envía cada cliente [...] que vaya corrigiendo»). Se armaron 49 planillas de 24 clientes, de 10, 11 y 12/2026.
+
+- **Un cliente que está sólo en Axton también se comprueba.** Con lo de Meta4 vacío y lo de Axton completo, la fila se compara contra la celda del cliente y un aviso dice que no se comparó contra lo cargado. Antes se descartaban todas. Si lo de Meta4 dice `[FALTA]`, sigue siendo una falta, aunque esté lo de Axton.
+- **Una falta da un aviso, no tres.** La fila sin concepto, legajo o fecha se comprueba igual contra su celda: así no sale además como dato sin pasar y columna sin explicar.
+- **El código del concepto en la fila de los títulos no es un dato.** Varias planillas traen 1050 o 2519 como título.
+- **Lo que se perdía sin aviso:** un número sin persona en una columna de novedades, la misma novedad dos veces, un legajo con dos nombres y una columna con #REF!. Son avisos para mirar, no errores. Un #N/A no se marca fuera de la fila de una persona: es una búsqueda que no encontró nada.
+- **Por debajo de 1 se compara con más decimales.** 22,5 % se daba por bueno contra 22 %.
+- **Conocido:** lo que viene en PDF o en una imagen sigue afuera. Contra lo cargado en Axton no se compara todavía.

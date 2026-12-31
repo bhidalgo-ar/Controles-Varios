@@ -276,5 +276,42 @@ const p = paquete();
   assert('con la estándar cargada, el formato del cliente no se usa: nada se suma dos veces', !r.error && r.conteos.novedades === 7 && r.conteos.iguales === 7, r.error || r.conteos);
 }
 
+// ── Lo que apareció al probarla con una muestra de cada cliente (D-247) ──────
+{
+  const { leerEstandar, contraElOriginal, avisosDeEstandar } = await import('./js/controls/planillaEstandar.js');
+  const { grilla, diceNumero } = await import('./js/controls/planillaCeldas.js');
+  const abrir = (l) => XLSX.read(l.bytes, { type: 'array', cellNF: true });
+  const ver = (est, cli) => { const e = leerEstandar(abrir(est)), c = contraElOriginal(e, [{ nombre: cli.nombre, wb: abrir(cli) }]); return { e, c, claves: avisosDeEstandar(e, c, 'E').map(a => a.clave.replace('planilla-E-', '')) }; };
+  const cambiar = (n, cambios) => FILAS.map((f, i) => (i === n ? f.map((v, k) => (k in cambios ? cambios[k] : v)) : f));
+
+  const ax = ver(estandar(cambiar(0, { 12: null, 13: null })), cliente());
+  assert('una novedad sólo de Axton se comprueba contra su celda y se avisa que no se comparó', ax.e.soloAxton === 1 && ax.c.comprobadas === 8 && !ax.e.raras.length && ax.claves.join() === 'solo-axton', [ax.e.raras, ax.claves]);
+  const axMal = ver(estandar(cambiar(0, { 4: 1201, 12: null, 13: null })), cliente());
+  assert('si no dice lo mismo que la celda, se marca igual', axMal.c.distintas.length === 1, axMal.c);
+  const falta = ver(estandar(cambiar(0, { 12: '[FALTA: concepto]', 13: null })), cliente());
+  assert('sin concepto de Meta4 da un solo aviso, aunque esté el de Axton: la celda no sale además como sin pasar', falta.e.raras.length === 1 && falta.claves.join() === 'filas' && falta.c.comprobadas === 8, falta.claves);
+  const sinLeg = ver(estandar(cambiar(0, { 0: '[FALTA: legajo]' })), cliente());
+  assert('sin legajo, también', sinLeg.claves.join() === 'filas' && sinLeg.c.comprobadas === 8, sinLeg.claves);
+  const sinFecha = ver(estandar(cambiar(0, { 6: '[FALTA: fecha]' })), cliente());
+  assert('sin fecha, también', sinFecha.claves.join() === 'filas' && sinFecha.c.comprobadas === 8, sinFecha.claves);
+
+  const N = CLIENTE['NOVEDADES '], con = (filas) => cliente({ 'NOVEDADES ': filas });
+  assert('el código del concepto en la fila de los títulos no es un dato', !ver(estandar(), con([['Employee Number', 'Name', 'Bono', 'Feriado (hs)', 'Vacaciones', 'Puesto nuevo', 1050], ...N.slice(1)])).claves.length);
+  const suelto = ver(estandar(), con([...N, [null, null, 700, null, null, null, null]]));
+  assert('un número sin persona en una columna de novedades se marca', suelto.claves.join() === 'sin-persona' && suelto.c.sinPersona[0][1] === 'C6', suelto.c.sinPersona);
+  assert('un pie que suma la columna, sin la palabra «Total», no', !ver(estandar(), con([...N.slice(0, 4), [null, null, 1800, 16, 5, null, null]])).claves.length);
+  const roto = ver(estandar(), con([['Employee Number', 'Name', 'Bono', 'Feriado (hs)', 'Vacaciones', 'Puesto nuevo', 'Premio'], ...N.slice(1, 2).map(f => [...f.slice(0, 6), '#REF!']), ...N.slice(2)]));
+  assert('una columna con #REF! no se pierde en silencio', roto.claves.join() === 'sin-explicar', roto.claves);
+  const doble = ver(estandar([...FILAS, FILAS[0]]), cliente());
+  assert('la misma novedad dos veces se avisa', doble.claves.join() === 'repetidas', doble.claves);
+  const otro = ver(estandar(cambiar(1, { 2: 'DATOLO JESUS' })), cliente());
+  assert('un legajo con dos personas se avisa', otro.claves.join() === 'nombres', otro.claves);
+  assert('un error de tipeo en el nombre, no', !ver(estandar(cambiar(1, { 2: 'URSI AGUSTINO' })), cliente()).claves.length);
+  assert('22,5 % no es 22 %', diceNumero(0.225, 0.22) === null && diceNumero(0.225, 0.225) === 'igual');
+  assert('«Examen 18/11» puede ser 1 día: lo confirma una persona', diceNumero('Examen 18/11', 1) === 'revisar' && diceNumero('18/11 al 20/11', 1) === null);
+  const rango = ORIGEN.map((f, i) => (i === 1 ? [...f.slice(0, 7), 'No va', 'C6:C9'] : f));
+  assert('«Celdas sin usar» acepta un rango', !ver(estandar(FILAS, rango), con([...N, [5004, 'SILVA SANTIAGO', 10], [5005, 'CVITANICH DARIO', 20]])).claves.length);
+}
+
 console.log(`\n${ok} ok, ${fail} fallaron`);
 if (fail) process.exit(1);
