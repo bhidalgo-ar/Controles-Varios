@@ -7,6 +7,10 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ganancias): la fecha del ZIP del F.572 se leía mal los días 29, 30 y 31 — 2026-12-31
+
+Un ZIP bajado el 20/11 y leído un 31 figuraba como bajado el 20/12, y la app no avisaba que era anterior a la importación. La fecha ahora sale del ZIP.
+
 ### feat(paquete-meta4): la planilla estándar sirve para clientes sólo de Axton y avisa lo que se escapaba — 2026-12-31
 
 Sale de probarla con una muestra de 24 clientes (D-247).
